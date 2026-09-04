@@ -67,11 +67,28 @@ public class TranslatorPlugin extends Mod{
 
     private static TranslatorPlugin instance;
 
-    final GoogleTranslator translator = new GoogleTranslator();
+    final GoogleTranslator google = new GoogleTranslator();
+    final DeepLTranslator deepl = new DeepLTranslator("");
+    final LibreTranslator libre = new LibreTranslator("", "");
     volatile TranslatorConfig config;
 
     public static TranslatorPlugin get(){
         return instance;
+    }
+
+    /** Currently selected translation provider, reconfigured from live config. */
+    public TranslatorProvider provider(){
+        String p = config.provider == null ? "google" : config.provider;
+        switch(p){
+            case "deepl":
+                deepl.setKey(config.apiKey);
+                return deepl;
+            case "libre":
+                libre.configure(config.apiUrl, config.apiKey);
+                return libre;
+            default:
+                return google;
+        }
     }
 
     /** Language index in the frozen protocol table (see TranslationMarker and README). */
@@ -117,7 +134,7 @@ public class TranslatorPlugin extends Mod{
 
         float w = Math.min(800f, Math.max(320f, Core.graphics.getWidth() / Scl.scl() - 48f));
         float h = Math.min(800f, Math.max(320f, Core.graphics.getHeight() / Scl.scl() - 160f));
-        float pickerH = Math.min(360f, Math.max(120f, (h - 330f) / 3f));
+        float pickerH = Math.min(360f, Math.max(120f, (h - 490f) / 3f));
 
         CheckBox enable = new CheckBox("Translation enabled");
         enable.setChecked(config.enabled);
@@ -127,6 +144,47 @@ public class TranslatorPlugin extends Mod{
             showInfoToast("[green]Chat translation is now " + (config.enabled ? "enabled" : "disabled") + ".");
         });
         content.add(enable).colspan(2).left().padBottom(10);
+        content.row();
+
+        content.add("[orange]Translation provider:[]").colspan(2).left().padTop(12);
+        content.row();
+        String[][] providers = {{"google", "Google (free, no key)"}, {"deepl", "DeepL (own key)"}, {"libre", "LibreTranslate (free)"}};
+        Table providerRow = new Table();
+        Seq<TextButton> providerButtons = new Seq<>();
+        for(String[] p : providers){
+            TextButton btn = new TextButton(p[1], Styles.flatTogglet);
+            btn.setChecked(p[0].equals(config.provider));
+            btn.clicked(() -> {
+                for(TextButton b : providerButtons){
+                    b.setChecked(false);
+                }
+                btn.setChecked(true);
+                config.provider = p[0];
+                saveConfig();
+                showInfoToast("[cyan]Translation provider: " + p[1] + ".");
+            });
+            providerButtons.add(btn);
+            providerRow.add(btn).size(Scl.scl(220f), Scl.scl(46f)).pad(4);
+        }
+        content.add(providerRow).colspan(2).left();
+        content.row();
+
+        content.add("DeepL / LibreTranslate API key (optional):").left().padTop(12);
+        TextField keyField = new TextField(config.apiKey);
+        keyField.changed(() -> {
+            config.apiKey = keyField.getText().trim();
+            saveConfig();
+        });
+        content.add(keyField).width(Scl.scl(320f)).left().padTop(12).padLeft(8);
+        content.row();
+
+        content.add("LibreTranslate URL (empty = public instance):").left().padTop(12);
+        TextField urlField = new TextField(config.apiUrl);
+        urlField.changed(() -> {
+            config.apiUrl = urlField.getText().trim();
+            saveConfig();
+        });
+        content.add(urlField).width(Scl.scl(320f)).left().padTop(12).padLeft(8);
         content.row();
 
         langPicker(content, "Language my messages are translated to:", TARGET_CODES, config.target, pickerH, code -> {
@@ -277,9 +335,31 @@ public class TranslatorPlugin extends Mod{
             "  \"othersTarget\": \"" + config.othersTarget + "\",\n" +
             "  \"minLength\": " + config.minLength + ",\n" +
             "  \"showDetectedLang\": " + config.showDetectedLang + ",\n" +
-            "  \"serverTranslates\": " + config.serverTranslates + "\n" +
+            "  \"serverTranslates\": " + config.serverTranslates + ",\n" +
+            "  \"provider\": \"" + (config.provider == null ? "google" : config.provider) + "\",\n" +
+            "  \"apiKey\": \"" + escapeJson(config.apiKey) + "\",\n" +
+            "  \"apiUrl\": \"" + escapeJson(config.apiUrl) + "\"\n" +
             "}";
         file.writeString(json, false);
+    }
+
+    private static String escapeJson(String value){
+        if(value == null){
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(value.length());
+        for(int i = 0; i < value.length(); i++){
+            char c = value.charAt(i);
+            switch(c){
+                case '"': sb.append("\\\""); break;
+                case '\\': sb.append("\\\\"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     private TranslatorConfig loadConfig(Fi configFolder){
@@ -295,6 +375,9 @@ public class TranslatorPlugin extends Mod{
                 config.minLength = value.getInt("minLength", value.getInt("minMessageLength", config.minLength));
                 config.showDetectedLang = value.getBoolean("showDetectedLang", config.showDetectedLang);
                 config.serverTranslates = value.getBoolean("serverTranslates", config.serverTranslates);
+                config.provider = value.getString("provider", "google");
+                config.apiKey = value.getString("apiKey", "");
+                config.apiUrl = value.getString("apiUrl", "");
             }catch(Exception e){
                 Log.err("[Translator] Could not read config.json, using default settings.", e);
             }
@@ -306,7 +389,10 @@ public class TranslatorPlugin extends Mod{
                 "  \"othersTarget\": \"off\",\n" +
                 "  \"minLength\": 3,\n" +
                 "  \"showDetectedLang\": true,\n" +
-                "  \"serverTranslates\": false\n" +
+                "  \"serverTranslates\": false,\n" +
+                "  \"provider\": \"google\",\n" +
+                "  \"apiKey\": \"\",\n" +
+                "  \"apiUrl\": \"\"\n" +
                 "}", false);
             Log.info("[Translator] config.json created with default settings.");
         }

@@ -35,7 +35,7 @@ no file editing required.
   inspect the network by reflection keep working (see
   [Compatibility with Mindustry Tool](#compatibility-with-mindustry-tool)).
 - **Resilient** — a failed translation never disables the mod permanently;
-  translation pauses for 60 seconds and resumes automatically.
+  translation pauses for 30 seconds and resumes automatically.
 - **In-game settings panel** — instant toasts; all settings are written to
   `config.json`.
 - **Rate limited** — Google translation requests are throttled (600 ms apart) so chat stays
@@ -65,12 +65,25 @@ Open the settings panel with the **gear button in the top-left corner** of the s
 | **Min. message length to translate** | Messages shorter than this are not translated. | `3` |
 | **Show language tags (TR→EN)** | Show a colored language tag in front of translated messages. | `true` |
 | **Server already translates (mod stays passive)** | The server handles all translation (e.g. foo-client servers): your messages are sent as written and incoming messages are shown untouched. | `false` |
+| **Translation provider** | Which backend translates your chat: Google (free, no key), DeepL (requires your own free/pro API key) or LibreTranslate (free, no key, optional self-hosted URL). | `Google (free, no key)` |
+| **DeepL / LibreTranslate API key** | Optional; only needed for DeepL. Enter your free `:fx` DeepL key here — it is stored in `config.json` in plain text. | *(empty)* |
+| **LibreTranslate URL** | Override the default public instance (e.g. your self-hosted `https://libretranslate.example.com/translate`); leave empty to use `libretranslate.com`. | *(empty)* |
 
 **Example:** you write in Turkish, want your messages to appear in English and incoming messages
 translated to Russian — set **Language my messages are translated to = English**,
 **Language I write in = Turkish**, **Language incoming messages are translated to = Russian**.
 
 All changes take effect immediately and are saved to `config.json`.
+
+### Translation providers
+
+| Provider | Key needed | Notes |
+|---|---|---|
+| **Google** (default) | No | Free unofficial endpoint; it rate-limits aggressively, so the mod now waits 1.2 s between requests and retries once before pausing. |
+| **DeepL** | Yes (your own) | Free keys end in `:fx`. Sign up at deepl.com, paste the key into the settings. Codes are sent upper-case; `Auto` source detection just omits the source language. |
+| **LibreTranslate** | No | Works out of the box on the public instance; for privacy/limits, self-host your own instance and paste its `/translate` URL into the settings. |
+
+If Google is temporarily unresponsive (HTTP 429), switch to LibreTranslate or DeepL in the settings. A failed translation pauses the mod for 30 seconds, then resumes automatically.
 
 ## Configuration (config.json)
 
@@ -85,7 +98,10 @@ editing is optional. It stores a single local profile — there are no server se
   "othersTarget": "off",
   "minLength": 3,
   "showDetectedLang": true,
-  "serverTranslates": false
+  "serverTranslates": false,
+  "provider": "google",
+  "apiKey": "",
+  "apiUrl": ""
 }
 ```
 
@@ -98,6 +114,9 @@ editing is optional. It stores a single local profile — there are no server se
 | `minLength` | Minimum message length to translate | `3` |
 | `showDetectedLang` | Show language tags (`TR→EN`) | `true` |
 | `serverTranslates` | Passive mode — the server handles all translation | `false` |
+| `provider` | Translation backend: `google`, `deepl` or `libre` | `google` |
+| `apiKey` | DeepL/LibreTranslate API key (plain text) | *(empty)* |
+| `apiUrl` | Custom LibreTranslate `/translate` URL | *(empty)* |
 
 Old server-style fields (`targetLang`, `writeLang`, `othersTargetLang`, `minMessageLength`)
 are still read for compatibility and mapped onto the new keys.
@@ -170,6 +189,17 @@ the network stack by reflection (`Reflect.get(Vars.net, ...)`) keep working
 unchanged. (Fixed in 2.0.)
 
 ## Changelog
+
+### 2.3
+- **Choose your translation provider** — settings now have a provider selector: keep
+  Google (free, no key) or switch to **DeepL** (your own free `:fx` or Pro API key) or
+  **LibreTranslate** (keyless, works on the public instance or a self-hosted URL).
+  If Google rate-limits you (HTTP 429), switch provider instead of staying blocked.
+- **Google rate-limit resilience** — requests throttled to 1.2 s apart with a retry after
+  a rate-limit response, and the failure pause dropped from 60 s to 30 s so chat recovers
+  faster.
+- New `provider`, `apiKey` and `apiUrl` config fields (backward compatible — old configs
+  load fine and default to Google).
 
 ### 2.2
 - **Vietnamese (vi) added** — now one of 27 supported languages, available in all three

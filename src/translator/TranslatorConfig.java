@@ -11,4 +11,7 @@ public class TranslatorConfig{
     public volatile int minLength = 3;
     public volatile boolean showDetectedLang = true;
     public volatile boolean serverTranslates = false;
+    public volatile String provider = "google";
+    public volatile String apiKey = "";
+    public volatile String apiUrl = "";
 }

@@ -45,7 +45,7 @@ public class ClientTranslateHandler{
     private final Net originalNet;
     private final ExecutorService exec = Executors.newSingleThreadExecutor();
     private final java.util.List<Runnable> pending = new java.util.ArrayList<>();
-    private static final long FAILURE_COOLDOWN_MS = 60_000L;
+    private static final long FAILURE_COOLDOWN_MS = 30_000L;
     private volatile long translatorDownUntil;
     private boolean running;
 
@@ -97,7 +97,7 @@ public class ClientTranslateHandler{
                 && !raw.isEmpty() && !raw.startsWith("/") && raw.length() >= mod.config.minLength
                 && !alreadyTagged(packet.message) && !mod.config.source.equalsIgnoreCase(target)
                 && !translatorDown()){
-                GoogleTranslator.TranslateResult r = translate(raw, target, mod.config.source);
+                TranslateResult r = translate(raw, target, mod.config.source);
                 if(r == null){
                     translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
                 }else if(!r.translation.isEmpty() && !r.detectedLang.equalsIgnoreCase(target)){
@@ -218,7 +218,7 @@ public class ClientTranslateHandler{
                 deliver(packet);
                 return;
             }
-            GoogleTranslator.TranslateResult r = translate(text, target, own ? mod.config.source : "auto");
+            TranslateResult r = translate(text, target, own ? mod.config.source : "auto");
             if(r == null){
                 translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
                 Log.err("[Translator] Receive-translate failed for: " + text);
@@ -311,9 +311,9 @@ public class ClientTranslateHandler{
     // helpers
     //------------------------------------------------------------------------
 
-    private GoogleTranslator.TranslateResult translate(String text, String target, String source){
+    private TranslateResult translate(String text, String target, String source){
         try{
-            return mod.translator.translate(text, source, target);
+            return mod.provider().translate(text, source, target);
         }catch(Exception e){
             Log.err("[Translator] Translation error.", e);
             return null;
