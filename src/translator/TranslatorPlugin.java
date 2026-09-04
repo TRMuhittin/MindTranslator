@@ -4,7 +4,6 @@ import arc.Core;
 import arc.Events;
 import arc.files.Fi;
 import arc.func.Cons;
-import arc.input.KeyCode;
 import arc.scene.ui.CheckBox;
 import arc.scene.ui.Dialog;
 import arc.scene.ui.ImageButton;
@@ -91,6 +90,28 @@ public class TranslatorPlugin extends Mod{
         }
     }
 
+    /** Providers tried in order: the selected one first, then the others (skipping DeepL without a key). */
+    public Seq<TranslatorProvider> providersInOrder(){
+        Seq<TranslatorProvider> list = new Seq<>();
+        TranslatorProvider chosen = provider();
+        if(chosen != deepl || deepl.hasKey()){
+            list.add(chosen);
+        }
+        list.add(google);
+        list.add(libre);
+        if(deepl.hasKey()){
+            list.add(deepl);
+        }
+        for(int i = 0; i < list.size; i++){
+            for(int j = list.size - 1; j > i; j--){
+                if(list.get(j) == list.get(i)){
+                    list.remove(j);
+                }
+            }
+        }
+        return list;
+    }
+
     /** Language index in the frozen protocol table (see TranslationMarker and README). */
     public static int langIndex(String code){
         return LANG_CODES.indexOf(code);
@@ -125,11 +146,7 @@ public class TranslatorPlugin extends Mod{
 
     private void showSettingsDialog(){
         Dialog menu = new Dialog("[gold]Translation Settings[]");
-        menu.keyDown(key -> {
-            if(key == KeyCode.back){
-                Core.app.post(menu::hide);
-            }
-        });
+        menu.closeOnBack(menu::hide);
         Table content = new Table();
 
         float w = Math.min(800f, Math.max(320f, Core.graphics.getWidth() / Scl.scl() - 48f));
@@ -148,7 +165,7 @@ public class TranslatorPlugin extends Mod{
 
         content.add("[orange]Translation provider:[]").colspan(2).left().padTop(12);
         content.row();
-        String[][] providers = {{"google", "Google (free, no key)"}, {"deepl", "DeepL (own key)"}, {"libre", "LibreTranslate (free)"}};
+        String[][] providers = {{"google", "Google (free, no key)"}, {"deepl", "DeepL (own key)"}, {"libre", "LibreTranslate (own/self-host)"}};
         Table providerRow = new Table();
         Seq<TextButton> providerButtons = new Seq<>();
         for(String[] p : providers){
@@ -169,7 +186,7 @@ public class TranslatorPlugin extends Mod{
         content.add(providerRow).colspan(2).left();
         content.row();
 
-        content.add("DeepL / LibreTranslate API key (optional):").left().padTop(12);
+        content.add("API key (DeepL; required for public LibreTranslate):").left().padTop(12);
         TextField keyField = new TextField(config.apiKey);
         keyField.changed(() -> {
             config.apiKey = keyField.getText().trim();

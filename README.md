@@ -66,7 +66,7 @@ Open the settings panel with the **gear button in the top-left corner** of the s
 | **Show language tags (TR→EN)** | Show a colored language tag in front of translated messages. | `true` |
 | **Server already translates (mod stays passive)** | The server handles all translation (e.g. foo-client servers): your messages are sent as written and incoming messages are shown untouched. | `false` |
 | **Translation provider** | Which backend translates your chat: Google (free, no key), DeepL (requires your own free/pro API key) or LibreTranslate (free, no key, optional self-hosted URL). | `Google (free, no key)` |
-| **DeepL / LibreTranslate API key** | Optional; only needed for DeepL. Enter your free `:fx` DeepL key here — it is stored in `config.json` in plain text. | *(empty)* |
+| **DeepL / LibreTranslate API key** | Required for DeepL and for the public LibreTranslate instance (portal.libretranslate.com). Stored in `config.json` in plain text. | *(empty)* |
 | **LibreTranslate URL** | Override the default public instance (e.g. your self-hosted `https://libretranslate.example.com/translate`); leave empty to use `libretranslate.com`. | *(empty)* |
 
 **Example:** you write in Turkish, want your messages to appear in English and incoming messages
@@ -79,11 +79,11 @@ All changes take effect immediately and are saved to `config.json`.
 
 | Provider | Key needed | Notes |
 |---|---|---|
-| **Google** (default) | No | Free unofficial endpoint; it rate-limits aggressively, so the mod now waits 1.2 s between requests and retries once before pausing. |
+| **Google** (default) | No | Free unofficial endpoint via Google's Chrome-extension API (more forgiving than the rate-limited `translate.googleapis.com`, which frequently returns HTTP 429). The mod waits 1.2 s between requests and retries once before pausing. |
 | **DeepL** | Yes (your own) | Free keys end in `:fx`. Sign up at deepl.com, paste the key into the settings. Codes are sent upper-case; `Auto` source detection just omits the source language. |
-| **LibreTranslate** | No | Works out of the box on the public instance; for privacy/limits, self-host your own instance and paste its `/translate` URL into the settings. |
+| **LibreTranslate** | Yes (public instance) | The public instance (`libretranslate.com`) now requires an API key from portal.libretranslate.com. Self-hosting your own instance is still completely keyless — set its `/translate` URL in the settings. |
 
-If Google is temporarily unresponsive (HTTP 429), switch to LibreTranslate or DeepL in the settings. A failed translation pauses the mod for 30 seconds, then resumes automatically.
+If the selected provider fails (e.g. Google returns HTTP 429 on your network), the mod **automatically falls back** to the other available providers in the background, so chat keeps translating without you having to switch. A provider that fails is skipped for 30 seconds, then retried.
 
 ## Configuration (config.json)
 
@@ -193,8 +193,13 @@ unchanged. (Fixed in 2.0.)
 ### 2.3
 - **Choose your translation provider** — settings now have a provider selector: keep
   Google (free, no key) or switch to **DeepL** (your own free `:fx` or Pro API key) or
-  **LibreTranslate** (keyless, works on the public instance or a self-hosted URL).
-  If Google rate-limits you (HTTP 429), switch provider instead of staying blocked.
+  **LibreTranslate** (public instance with a key, or your own self-hosted instance).
+- **Automatic provider fallback** — if your selected provider fails (e.g. Google returns
+  HTTP 429 on your network), the mod silently tries the other providers in turn, so chat
+  keeps translating without manual switching; a failing provider is skipped for 30 s.
+- **Google now uses the Chrome-extension endpoint** (`clients5.google.com … dict-chrome-ex`),
+  which avoids the aggressive HTTP 429 rate-limiting of `translate.googleapis.com` while
+  keeping full Google translation quality.
 - **Google rate-limit resilience** — requests throttled to 1.2 s apart with a retry after
   a rate-limit response, and the failure pause dropped from 60 s to 30 s so chat recovers
   faster.

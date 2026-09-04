@@ -46,7 +46,9 @@ public class ClientTranslateHandler{
     private final ExecutorService exec = Executors.newSingleThreadExecutor();
     private final java.util.List<Runnable> pending = new java.util.ArrayList<>();
     private static final long FAILURE_COOLDOWN_MS = 30_000L;
+    private static final long PROVIDER_COOLDOWN_MS = 30_000L;
     private volatile long translatorDownUntil;
+    private final java.util.Map<String, Long> providerDownUntil = new java.util.concurrent.ConcurrentHashMap<>();
     private boolean running;
 
     private ClientTranslateHandler(TranslatorPlugin mod, Net originalNet){
@@ -312,12 +314,27 @@ public class ClientTranslateHandler{
     //------------------------------------------------------------------------
 
     private TranslateResult translate(String text, String target, String source){
-        try{
-            return mod.provider().translate(text, source, target);
-        }catch(Exception e){
-            Log.err("[Translator] Translation error.", e);
-            return null;
+        long now = System.currentTimeMillis();
+        for(TranslatorProvider tp : mod.providersInOrder()){
+            Long down = providerDownUntil.get(tp.name());
+            if(down != null && now < down){
+                continue;
+            }
+            try{
+                TranslateResult r = tp.translate(text, source, target);
+                if(r != null){
+                    providerDownUntil.remove(tp.name());
+                    return r;
+                }
+                providerDownUntil.put(tp.name(), now + PROVIDER_COOLDOWN_MS);
+                Log.err("[Translator] " + tp.name() + " failed; trying the next provider.");
+            }catch(Exception e){
+                providerDownUntil.put(tp.name(), now + PROVIDER_COOLDOWN_MS);
+                Log.err("[Translator] " + tp.name() + " error.", e);
+            }
         }
+        Log.err("[Translator] All translation providers failed for: " + text);
+        return null;
     }
 
     /** True while translation is temporarily halted after a failure; recovers automatically. */

@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 public class GoogleTranslator implements TranslatorProvider{
 
-    private static final String API_URL = "https://translate.googleapis.com/translate_a/single";
+    private static final String API_URL_CHROME = "https://clients5.google.com/translate_a/t?client=dict-chrome-ex";
     private static final int RATE_LIMIT_MS = 1200;
     private static final int RETRY_WAIT_MS = 3000;
 
@@ -59,7 +59,7 @@ public class GoogleTranslator implements TranslatorProvider{
 
     private TranslateResult fetch(String text, String source, String target){
         try{
-            String url = API_URL + "?client=gtx&sl=" + source + "&tl=" + target + "&dt=t&q="
+            String url = API_URL_CHROME + "&sl=" + source + "&tl=" + target + "&q="
                 + URLEncoder.encode(text, StandardCharsets.UTF_8);
             HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
             con.setRequestMethod("GET");
@@ -98,17 +98,33 @@ public class GoogleTranslator implements TranslatorProvider{
         }
     }
 
-    /** Parses [[["translated","original",...]],null,"detectedLang",...] */
+    /** Parses the dict-chrome-ex response: either [[translation, detected], ...] or a flat ["translation", ...]. */
     private TranslateResult parse(String json){
         try{
             JsonValue root = new JsonReader().parse(json);
-            JsonValue segment = root.child.child.child;
-            if(segment == null){
+            StringBuilder translation = new StringBuilder();
+            String detected = "";
+            JsonValue first = root.child;
+            if(first != null && first.isArray()){
+                for(JsonValue seg = first.child; seg != null; seg = seg.next){
+                    JsonValue text = seg.child;
+                    if(text == null){
+                        continue;
+                    }
+                    translation.append(text.asString());
+                    if(detected.isEmpty() && text.next != null && text.next.isString()){
+                        detected = text.next.asString();
+                    }
+                }
+            }else{
+                for(JsonValue v = root.child; v != null; v = v.next){
+                    translation.append(v.asString());
+                }
+            }
+            if(translation.length() == 0){
                 return null;
             }
-            String translation = segment.asString();
-            String detectedLang = root.child.next != null && root.child.next.next != null ? root.child.next.next.asString() : "";
-            return new TranslateResult(translation, detectedLang);
+            return new TranslateResult(translation.toString(), detected);
         }catch(Exception e){
             Log.err("[Translator] Could not parse translation response.", e);
             return null;
