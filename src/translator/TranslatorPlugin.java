@@ -69,6 +69,7 @@ public class TranslatorPlugin extends Mod{
     final GoogleTranslator google = new GoogleTranslator();
     final DeepLTranslator deepl = new DeepLTranslator("");
     final LibreTranslator libre = new LibreTranslator("", "");
+    final MyMemoryTranslator mymemory = new MyMemoryTranslator();
     volatile TranslatorConfig config;
 
     public static TranslatorPlugin get(){
@@ -85,6 +86,8 @@ public class TranslatorPlugin extends Mod{
             case "libre":
                 libre.configure(config.apiUrl, config.apiKey);
                 return libre;
+            case "mymemory":
+                return mymemory;
             default:
                 return google;
         }
@@ -98,6 +101,7 @@ public class TranslatorPlugin extends Mod{
             list.add(chosen);
         }
         list.add(google);
+        list.add(mymemory);
         list.add(libre);
         if(deepl.hasKey()){
             list.add(deepl);
@@ -165,7 +169,7 @@ public class TranslatorPlugin extends Mod{
 
         content.add("[orange]Translation provider:[]").colspan(2).left().padTop(12);
         content.row();
-        String[][] providers = {{"google", "Google (free, no key)"}, {"deepl", "DeepL (own key)"}, {"libre", "LibreTranslate (own/self-host)"}};
+        String[][] providers = {{"google", "Google (free, no key)"}, {"mymemory", "MyMemory (free, no key)"}, {"deepl", "DeepL (own key)"}, {"libre", "LibreTranslate (own/self-host)"}};
         Table providerRow = new Table();
         Seq<TextButton> providerButtons = new Seq<>();
         for(String[] p : providers){
@@ -181,7 +185,7 @@ public class TranslatorPlugin extends Mod{
                 showInfoToast("[cyan]Translation provider: " + p[1] + ".");
             });
             providerButtons.add(btn);
-            providerRow.add(btn).size(Scl.scl(220f), Scl.scl(46f)).pad(4);
+            providerRow.add(btn).size(Scl.scl(200f), Scl.scl(46f)).pad(4);
         }
         content.add(providerRow).colspan(2).left();
         content.row();

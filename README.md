@@ -65,7 +65,7 @@ Open the settings panel with the **gear button in the top-left corner** of the s
 | **Min. message length to translate** | Messages shorter than this are not translated. | `3` |
 | **Show language tags (TR→EN)** | Show a colored language tag in front of translated messages. | `true` |
 | **Server already translates (mod stays passive)** | The server handles all translation (e.g. foo-client servers): your messages are sent as written and incoming messages are shown untouched. | `false` |
-| **Translation provider** | Which backend translates your chat: Google (free, no key), DeepL (requires your own free/pro API key) or LibreTranslate (free, no key, optional self-hosted URL). | `Google (free, no key)` |
+| **Translation provider** | Which backend translates your chat: Google (free, no key), MyMemory (free, no key), DeepL (requires your own free/pro API key) or LibreTranslate (free, no key, optional self-hosted URL). | `Google (free, no key)` |
 | **DeepL / LibreTranslate API key** | Required for DeepL and for the public LibreTranslate instance (portal.libretranslate.com). Stored in `config.json` in plain text. | *(empty)* |
 | **LibreTranslate URL** | Override the default public instance (e.g. your self-hosted `https://libretranslate.example.com/translate`); leave empty to use `libretranslate.com`. | *(empty)* |
 
@@ -79,7 +79,8 @@ All changes take effect immediately and are saved to `config.json`.
 
 | Provider | Key needed | Notes |
 |---|---|---|
-| **Google** (default) | No | Free unofficial endpoint via Google's Chrome-extension API (more forgiving than the rate-limited `translate.googleapis.com`, which frequently returns HTTP 429). The mod waits 1.2 s between requests and retries once before pausing. |
+| **Google** (default) | No | Free unofficial endpoint via Google's Chrome-extension API (more forgiving than the rate-limited `translate.googleapis.com`, which frequently returns HTTP 429), with automatic fallback to the `gtx` endpoint. The mod waits 1.2 s between requests and retries once before pausing. |
+| **MyMemory** | No | Keyless fallback provider (free anonymous quota). Lower translation quality than Google, but very reliable — used automatically when Google is rate-limited on your network. |
 | **DeepL** | Yes (your own) | Free keys end in `:fx`. Sign up at deepl.com, paste the key into the settings. Codes are sent upper-case; `Auto` source detection just omits the source language. |
 | **LibreTranslate** | Yes (public instance) | The public instance (`libretranslate.com`) now requires an API key from portal.libretranslate.com. Self-hosting your own instance is still completely keyless — set its `/translate` URL in the settings. |
 
@@ -114,7 +115,7 @@ editing is optional. It stores a single local profile — there are no server se
 | `minLength` | Minimum message length to translate | `3` |
 | `showDetectedLang` | Show language tags (`TR→EN`) | `true` |
 | `serverTranslates` | Passive mode — the server handles all translation | `false` |
-| `provider` | Translation backend: `google`, `deepl` or `libre` | `google` |
+| `provider` | Translation backend: `google`, `mymemory`, `deepl` or `libre` | `google` |
 | `apiKey` | DeepL/LibreTranslate API key (plain text) | *(empty)* |
 | `apiUrl` | Custom LibreTranslate `/translate` URL | *(empty)* |
 
@@ -200,6 +201,15 @@ unchanged. (Fixed in 2.0.)
 - **Google now uses the Chrome-extension endpoint** (`clients5.google.com … dict-chrome-ex`),
   which avoids the aggressive HTTP 429 rate-limiting of `translate.googleapis.com` while
   keeping full Google translation quality.
+- **Google multi-endpoint resilience** — if the Chrome-extension endpoint fails it retries
+  against the legacy `gtx` endpoint before giving up.
+- **Fixed: Google translations silently returned nothing** — the Chrome-extension response
+  (`[["text","detected"]]`) was being mis-parsed, so translations could fail even though
+  Google answered correctly; both response shapes are parsed correctly now and responses are
+  logged instead of silently dropped.
+- **New keyless fallback: MyMemory** — verified translator backend (free, no key, autodetect
+  supported) added to the provider list and the automatic fallback chain, so chat keeps
+  translating even when Google is rate-limited.
 - **Google rate-limit resilience** — requests throttled to 1.2 s apart with a retry after
   a rate-limit response, and the failure pause dropped from 60 s to 30 s so chat recovers
   faster.
@@ -280,5 +290,6 @@ To get a jar that works on **every platform** (PC + Android):
 ## Dependencies
 
 - [Mindustry v159.7](https://github.com/Anuken/Mindustry/releases) — `compileOnly`
-- Translation is provided by Google Translate's free `translate_a/single` endpoint (no API key
-  needed); your client requires an internet connection.
+- Translation is provided by Google's free Chrome-extension endpoint (backed by MyMemory when
+  rate-limited); selected via the in-game provider menu. Your client requires an internet
+  connection.
