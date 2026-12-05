@@ -93,16 +93,21 @@ public class TranslatorPlugin extends Mod{
         }
     }
 
-    /** Providers tried in order: the selected one first, then the others (skipping DeepL without a key). */
+    /** Providers tried in order: the selected one first, then the others (skipping providers that cannot work without credentials). */
     public Seq<TranslatorProvider> providersInOrder(){
         Seq<TranslatorProvider> list = new Seq<>();
         TranslatorProvider chosen = provider();
-        if(chosen != deepl || deepl.hasKey()){
+        boolean libreUnconfigured = chosen == libre
+            && (config.apiKey == null || config.apiKey.isBlank())
+            && (config.apiUrl == null || config.apiUrl.isBlank());
+        if((chosen != deepl || deepl.hasKey()) && !libreUnconfigured){
             list.add(chosen);
         }
         list.add(google);
         list.add(mymemory);
-        list.add(libre);
+        if(!libreUnconfigured){
+            list.add(libre);
+        }
         if(deepl.hasKey()){
             list.add(deepl);
         }

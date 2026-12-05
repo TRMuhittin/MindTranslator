@@ -1,5 +1,7 @@
 # MindTranslator
 
+**Version 2.4** · requires **Mindustry build 160+** (built against v160.8)
+
 A chat translation mod for Mindustry that translates every chat message in place, showing the
 **original text followed by the translation in parentheses**:
 
@@ -18,7 +20,7 @@ no file editing required.
 - **Player-based settings** (see [Usage](#usage)):
   1. **Language my messages are translated to** — the language your outgoing messages are shown in.
   2. **Language I write in** — your source language (used for accurate detection); `Auto` lets
-     Google detect it.
+     the provider detect it.
   3. **Language incoming messages are translated to** — the language every incoming message from
      other players is translated into; `Off` shows everything as written.
 - **No double translation** — messages that already carry a `TR→EN` style
@@ -30,25 +32,32 @@ no file editing required.
   (e.g. foo-client servers): your messages are sent as written and incoming
   messages are shown untouched, so servers and client never translate the same
   message twice.
-- **Works alongside Mindustry Tool** — packet interception coexists and the
-  installed `Net` proxy mirrors the vanilla `Net` fields, so Tool features that
+- **Works alongside Mindustry Tool** — packets are matched with `instanceof`, so the
+  subclasses Tool's `PacketReplacer` installs are still intercepted, and the
+  installed `Net` proxy mirrors the vanilla `Net` fields so Tool features that
   inspect the network by reflection keep working (see
   [Compatibility with Mindustry Tool](#compatibility-with-mindustry-tool)).
 - **Resilient** — a failed translation never disables the mod permanently;
-  translation pauses for 30 seconds and resumes automatically.
+  translation pauses for 30 seconds and resumes automatically. A selected
+  provider that cannot work (e.g. public LibreTranslate without an API key) is
+  skipped automatically.
 - **In-game settings panel** — instant toasts; all settings are written to
   `config.json`.
-- **Rate limited** — Google translation requests are throttled (600 ms apart) so chat stays
+- **Rate limited** — Google translation requests are throttled (1.2 s apart) so chat stays
   responsive.
 
 ## Installation
 
-1. Drop `MindTranslator.jar` into Mindustry's **mods** folder:
+1. Download the latest `MindTranslator.jar` (from **Releases**, the GitHub Actions
+   artifact, or a local build) and drop it into Mindustry's **mods** folder:
    - Windows: `%USERPROFILE%\AppData\Roaming\Mindustry\mods`
-   - Linux: `~/.local/share/mindustry/mods`
+   - Linux: `~/.local/share/Mindustry/mods`
    - macOS: `~/Library/Application Support/Mindustry/mods`
 2. Open the main menu → **Mods → MindTranslator → Enable**.
 3. Done — nothing is installed on servers; the mod works on any server, even ones without it.
+
+If you are upgrading from an older version, close the game and replace the old jar
+(`MindTranslator.jar` / `MindTranslatorDesktop.jar`) with the new one.
 
 ## Usage
 
@@ -60,12 +69,12 @@ Open the settings panel with the **gear button in the top-left corner** of the s
 |---|---|---|
 | **Translation enabled** | Master switch for translation. | `true` |
 | **Language my messages are translated to** | The language your outgoing messages are shown in. `Off` disables translation of your messages. | `Off` |
-| **Language I write in** | Your source language, used when translating your messages. `Auto` lets Google detect it. | `Auto` |
+| **Language I write in** | Your source language, used when translating your messages. `Auto` lets the provider detect it. | `Auto` |
 | **Language incoming messages are translated to** | The language other players' messages are translated into for you. `Off` shows them as written. | `Off` |
 | **Min. message length to translate** | Messages shorter than this are not translated. | `3` |
 | **Show language tags (TR→EN)** | Show a colored language tag in front of translated messages. | `true` |
 | **Server already translates (mod stays passive)** | The server handles all translation (e.g. foo-client servers): your messages are sent as written and incoming messages are shown untouched. | `false` |
-| **Translation provider** | Which backend translates your chat: Google (free, no key), MyMemory (free, no key), DeepL (requires your own free/pro API key) or LibreTranslate (free, no key, optional self-hosted URL). | `Google (free, no key)` |
+| **Translation provider** | Which backend translates your chat: Google (free, no key), MyMemory (free, no key), DeepL (requires your own free/pro API key) or LibreTranslate (key required on the public instance; keyless when self-hosted). | `Google (free, no key)` |
 | **DeepL / LibreTranslate API key** | Required for DeepL and for the public LibreTranslate instance (portal.libretranslate.com). Stored in `config.json` in plain text. | *(empty)* |
 | **LibreTranslate URL** | Override the default public instance (e.g. your self-hosted `https://libretranslate.example.com/translate`); leave empty to use `libretranslate.com`. | *(empty)* |
 
@@ -84,7 +93,7 @@ All changes take effect immediately and are saved to `config.json`.
 | **DeepL** | Yes (your own) | Free keys end in `:fx`. Sign up at deepl.com, paste the key into the settings. Codes are sent upper-case; `Auto` source detection just omits the source language. |
 | **LibreTranslate** | Yes (public instance) | The public instance (`libretranslate.com`) now requires an API key from portal.libretranslate.com. Self-hosting your own instance is still completely keyless — set its `/translate` URL in the settings. |
 
-If the selected provider fails (e.g. Google returns HTTP 429 on your network), the mod **automatically falls back** to the other available providers in the background, so chat keeps translating without you having to switch. A provider that fails is skipped for 30 seconds, then retried.
+If the selected provider fails (e.g. Google returns HTTP 429 on your network), the mod **automatically falls back** to the other available providers in the background, so chat keeps translating without you having to switch. A provider that fails is skipped for 30 seconds, then retried. In 2.4, a selected provider with missing required credentials (DeepL without a key, public LibreTranslate without a key or custom URL) is skipped immediately instead of producing errors on every message.
 
 ## Configuration (config.json)
 
@@ -173,23 +182,40 @@ entries — only append.
 
 ## Compatibility with Mindustry Tool
 
-Both mods replace client-side chat packets. MindTranslator's `Net` proxy only
-intercepts the exact vanilla packet classes; packet subclasses created by other
-mods (Mindustry Tool's `SendTranslatedMessageCallPacket2`) are passed through
-untouched, so both mods can run at the same time: Mindustry Tool handles
-incoming chat translation, MindTranslator keeps handling outgoing messages.
-Since MindTranslator is fully client-side, no server-side interaction exists.
-If Mindustry Tool adopts this marker protocol, outgoing messages translated by
-MindTranslator will not be translated a second time by Tool users and vice
-versa.
+Mindustry Tool's `PacketReplacer` swaps the vanilla chat packet providers for
+subclasses (`SendTranslatedMessageCallPacket2`). MindTranslator's `Net` proxy
+therefore matches packets with `instanceof` instead of an exact class check, so
+those subclassed packets are intercepted as well and MindTranslator keeps
+translating chat even when Tool's feature is installed (and even when Tool's own
+translation feature is disabled, which still replaces the packet classes).
+
+Both mods can run at the same time; if both translate incoming messages, turn
+off one of the two translation features (or enable MindTranslator's passive
+mode) to avoid duplicate translations. Since MindTranslator is fully
+client-side, no server-side interaction exists.
 
 Additionally, the installed proxy mirrors every field of the vanilla `Net`
-class (`provider`, `packetProvs`, `packetQueue`, `clientListeners`, ...) with
-values copied at install time and kept in sync, so Tool features that inspect
-the network stack by reflection (`Reflect.get(Vars.net, ...)`) keep working
-unchanged. (Fixed in 2.0.)
+class (`provider`, `packetProvs`, `packetQueue`, `clientListeners`, ...,
+including the v160 `packetIdTextureStream`) with values copied at install time
+and kept in sync, so Tool features that inspect the network stack by reflection
+(`Reflect.get(Vars.net, ...)`) keep working unchanged. (Fixed in 2.0; v160
+fields added in 2.4.)
 
 ## Changelog
+
+### 2.4
+- **Mindustry 160 support** — built against v160.8 and requires game build 160+.
+- **Fixed: chat was not translated when Mindustry Tool was installed** — Tool's
+  `PacketReplacer` replaces the vanilla chat packet providers with subclasses, so the old
+  exact-class check in the `Net` proxy never matched them. Packets are now detected with
+  `instanceof`, so translation works again with Tool installed regardless of whether Tool's
+  own translation feature is enabled.
+- **Fixed: unconfigured providers spammed errors** — selecting public LibreTranslate
+  without an API key (or DeepL without a key) no longer sends a doomed request for every
+  message; the provider is skipped and the automatic fallback chain is used.
+- **v160 `Net` field mirror** — the proxy now also mirrors `packetIdTextureStream`
+  introduced in v160.
+- **README refresh** — installation, provider and compatibility sections updated for 2.4.
 
 ### 2.3
 - **Choose your translation provider** — settings now have a provider selector: keep
@@ -259,10 +285,10 @@ unchanged. (Fixed in 2.0.)
 
 ## Building
 
-Requirements: **Java 17**.
+Requirements: **Java 17 or newer** (the project targets Java 17 bytecode).
 
 ```bash
-./gradlew jar
+./gradlew clean jar
 ```
 
 Output: `build/libs/MindTranslatorDesktop.jar` — desktop/PC testing only, it will **not** work on Android
@@ -287,9 +313,15 @@ To get a jar that works on **every platform** (PC + Android):
 4. Run `./gradlew deploy`. If everything is set up correctly, this creates `MindTranslator.jar`
    in the `build/libs` directory that runs on both Android and desktop.
 
+## Releasing
+
+1. Bump `version` in `mod.json` and add the release notes to the changelog above.
+2. Build the all-platform jar with `./gradlew deploy` (or download the CI artifact).
+3. Create a GitHub release with tag `2.4` and attach the generated `MindTranslator.jar`.
+
 ## Dependencies
 
-- [Mindustry v159.7](https://github.com/Anuken/Mindustry/releases) — `compileOnly`
+- [Mindustry v160.8](https://github.com/Anuken/Mindustry/releases) — `compileOnly`
 - Translation is provided by Google's free Chrome-extension endpoint (backed by MyMemory when
   rate-limited); selected via the in-game provider menu. Your client requires an internet
   connection.

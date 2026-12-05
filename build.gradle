@@ -4,7 +4,7 @@ sourceSets.main.java.srcDirs = ["src"]
 
 ext{
     //Mindustry version to depend on.
-    mindustryVersion = "v159.7"
+    mindustryVersion = "v160.8"
     isWindows = System.getProperty("os.name").toLowerCase().contains("windows")
     sdkRoot = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
 }

@@ -46,6 +46,7 @@ public class TranslatingNet extends Net{
     private static ObjectIntMap<Class<?>> packetToId;
     private static int packetIdAssetStream;
     private static int packetIdWorldStream;
+    private static int packetIdTextureStream;
 
     private boolean server;
     private boolean active;
@@ -128,7 +129,9 @@ public class TranslatingNet extends Net{
 
     @Override
     public void send(Object object, boolean reliable){
-        if(object.getClass() == SendChatMessageCallPacket.class){
+        // subclasses matter: other mods (e.g. Mindustry Tool) replace packet providers
+        // with subclasses of the vanilla chat packets, so an exact class check misses them
+        if(object instanceof SendChatMessageCallPacket){
             ClientTranslateHandler.onSend((SendChatMessageCallPacket)object, reliable);
         }else{
             delegate.send(object, reliable);
@@ -162,7 +165,10 @@ public class TranslatingNet extends Net{
 
     @Override
     public void handleClientReceived(Packet object){
-        if(object.getClass() == SendMessageCallPacket2.class){
+        // use instanceof, not an exact class check: Mindustry Tool's PacketReplacer swaps the
+        // packet provider for a subclass (SendTranslatedMessageCallPacket2), which would
+        // otherwise bypass this handler entirely
+        if(object instanceof SendMessageCallPacket2){
             if(object.allow(false)){
                 object.handled();
                 ClientTranslateHandler.onReceive((SendMessageCallPacket2)object);
@@ -224,11 +230,15 @@ public class TranslatingNet extends Net{
                 packetToId = staticValue("packetToId");
                 Integer asset = staticValue("packetIdAssetStream");
                 Integer world = staticValue("packetIdWorldStream");
+                Integer texture = staticValue("packetIdTextureStream");
                 if(asset != null){
                     packetIdAssetStream = asset;
                 }
                 if(world != null){
                     packetIdWorldStream = world;
+                }
+                if(texture != null){
+                    packetIdTextureStream = texture;
                 }
                 staticsCopied = true;
             }
