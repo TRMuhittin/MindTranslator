@@ -9,14 +9,17 @@ A chat translation mod for Mindustry that translates every chat message in place
 yemek yiyeceğim (i will eat food)
 ```
 
-Everything is configurable **in-game** through a gear button in the top-left corner of the screen —
-no file editing required.
+Everything is configurable **in-game** through a draggable gear button — no file editing required.
 
 ## Features
 
 - **Works on any server** — the mod is fully client-side: your client translates your outgoing
   chat before sending it and translates incoming messages before showing them. Nothing needs to
   be installed on servers, and nothing runs on them.
+- **Local language detection** — incoming/outgoing messages marked `Auto` are detected offline
+  with a small pure-Java model (26 supported languages); only messages that actually need
+  translation are sent to a translation provider. Short or uncertain messages still fall back
+  to the provider's detector. Can be turned off with the **Detect languages locally** setting.
 - **Player-based settings** (see [Usage](#usage)):
   1. **Language my messages are translated to** — the language your outgoing messages are shown in.
   2. **Language I write in** — your source language (used for accurate detection); `Auto` lets
@@ -61,7 +64,8 @@ If you are upgrading from an older version, close the game and replace the old j
 
 ## Usage
 
-Open the settings panel with the **gear button in the top-left corner** of the screen.
+Open the settings panel with the **gear button** on the screen. Drag the button to move it anywhere;
+its position is remembered and clamped to the screen after resizes.
 
 ### Settings
 
@@ -69,8 +73,9 @@ Open the settings panel with the **gear button in the top-left corner** of the s
 |---|---|---|
 | **Translation enabled** | Master switch for translation. | `true` |
 | **Language my messages are translated to** | The language your outgoing messages are shown in. `Off` disables translation of your messages. | `Off` |
-| **Language I write in** | Your source language, used when translating your messages. `Auto` lets the provider detect it. | `Auto` |
+| **Language I write in** | Your source language, used when translating your messages. `Auto` uses the offline local detector when confident, otherwise the provider detects it. | `Auto` |
 | **Language incoming messages are translated to** | The language other players' messages are translated into for you. `Off` shows them as written. | `Off` |
+| **Detect languages locally (offline)** | Detect the source language on your device when `Auto` is used. When off, the translation provider detects the language instead. | `true` |
 | **Min. message length to translate** | Messages shorter than this are not translated. | `3` |
 | **Show language tags (TR→EN)** | Show a colored language tag in front of translated messages. | `true` |
 | **Server already translates (mod stays passive)** | The server handles all translation (e.g. foo-client servers): your messages are sent as written and incoming messages are shown untouched. | `false` |
@@ -90,7 +95,7 @@ All changes take effect immediately and are saved to `config.json`.
 |---|---|---|
 | **Google** (default) | No | Free unofficial endpoint via Google's Chrome-extension API (more forgiving than the rate-limited `translate.googleapis.com`, which frequently returns HTTP 429), with automatic fallback to the `gtx` endpoint. The mod waits 1.2 s between requests and retries once before pausing. |
 | **MyMemory** | No | Keyless fallback provider (free anonymous quota). Lower translation quality than Google, but very reliable — used automatically when Google is rate-limited on your network. |
-| **DeepL** | Yes (your own) | Free keys end in `:fx`. Sign up at deepl.com, paste the key into the settings. Codes are sent upper-case; `Auto` source detection just omits the source language. |
+| **DeepL** | Yes (your own) | Free keys end in `:fx`. Sign up at deepl.com, paste the key into the settings. Codes are sent upper-case; with local detection a detected source language is sent, otherwise `Auto` omits the source language. |
 | **LibreTranslate** | Yes (public instance) | The public instance (`libretranslate.com`) now requires an API key from portal.libretranslate.com. Self-hosting your own instance is still completely keyless — set its `/translate` URL in the settings. |
 
 If the selected provider fails (e.g. Google returns HTTP 429 on your network), the mod **automatically falls back** to the other available providers in the background, so chat keeps translating without you having to switch. A provider that fails is skipped for 30 seconds, then retried. In 2.4, a selected provider with missing required credentials (DeepL without a key, public LibreTranslate without a key or custom URL) is skipped immediately instead of producing errors on every message.
@@ -109,6 +114,7 @@ editing is optional. It stores a single local profile — there are no server se
   "minLength": 3,
   "showDetectedLang": true,
   "serverTranslates": false,
+  "localDetection": true,
   "provider": "google",
   "apiKey": "",
   "apiUrl": ""
@@ -124,6 +130,7 @@ editing is optional. It stores a single local profile — there are no server se
 | `minLength` | Minimum message length to translate | `3` |
 | `showDetectedLang` | Show language tags (`TR→EN`) | `true` |
 | `serverTranslates` | Passive mode — the server handles all translation | `false` |
+| `localDetection` | Detect `Auto` source language locally/offline (falls back to provider when uncertain) | `true` |
 | `provider` | Translation backend: `google`, `mymemory`, `deepl` or `libre` | `google` |
 | `apiKey` | DeepL/LibreTranslate API key (plain text) | *(empty)* |
 | `apiUrl` | Custom LibreTranslate `/translate` URL | *(empty)* |
@@ -322,6 +329,8 @@ To get a jar that works on **every platform** (PC + Android):
 ## Dependencies
 
 - [Mindustry v160.8](https://github.com/Anuken/Mindustry/releases) — `compileOnly`
+- [language-detection (langdetect 1.1)](https://github.com/shuyo/language-detection) and
+  [JSONIC 1.2.7](http://jsonic.osdn.jp/) — Apache 2.0, bundled for offline language detection
 - Translation is provided by Google's free Chrome-extension endpoint (backed by MyMemory when
   rate-limited); selected via the in-game provider menu. Your client requires an internet
   connection.

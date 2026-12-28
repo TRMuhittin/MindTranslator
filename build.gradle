@@ -27,6 +27,7 @@ java{
 
 dependencies{
     compileOnly "Anuken:Mindustry:$mindustryVersion"
+    implementation "com.cybozu.labs:langdetect:1.1-20120112"
 }
 
 tasks.register('jarAndroid'){

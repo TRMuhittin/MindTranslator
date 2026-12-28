@@ -4,15 +4,21 @@ import arc.Core;
 import arc.Events;
 import arc.files.Fi;
 import arc.func.Cons;
+import arc.input.KeyCode;
+import arc.math.geom.Vec2;
+import arc.scene.event.InputEvent;
+import arc.scene.event.InputListener;
 import arc.scene.ui.CheckBox;
 import arc.scene.ui.Dialog;
 import arc.scene.ui.ImageButton;
+import arc.scene.ui.Label;
 import arc.scene.ui.ScrollPane;
 import arc.scene.ui.TextButton;
 import arc.scene.ui.TextField;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
 import arc.struct.Seq;
+import arc.util.Align;
 import arc.util.Log;
 import arc.util.Strings;
 import arc.util.serialization.JsonReader;
@@ -64,6 +70,9 @@ public class TranslatorPlugin extends Mod{
     private static final Seq<String> TARGET_CODES = Seq.with("off").addAll(LANG_CODES);
     private static final Seq<String> SOURCE_CODES = Seq.with("auto").addAll(LANG_CODES);
 
+    private static final String BUTTON_X_KEY = "mindtranslator.settingsButton.x";
+    private static final String BUTTON_Y_KEY = "mindtranslator.settingsButton.y";
+
     private static TranslatorPlugin instance;
 
     final GoogleTranslator google = new GoogleTranslator();
@@ -71,6 +80,7 @@ public class TranslatorPlugin extends Mod{
     final LibreTranslator libre = new LibreTranslator("", "");
     final MyMemoryTranslator mymemory = new MyMemoryTranslator();
     volatile TranslatorConfig config;
+    private Dialog settingsDialog;
 
     public static TranslatorPlugin get(){
         return instance;
@@ -137,6 +147,9 @@ public class TranslatorPlugin extends Mod{
         Log.info("[Translator] Chat translation is " + (config.enabled ? "enabled" : "disabled") + ".");
 
         if(!Vars.headless){
+            if(config.localDetection){
+                LanguageDetector.warmUpAsync();
+            }
             Events.on(ClientLoadEvent.class, event -> {
                 buildUi();
                 ClientTranslateHandler.install(TranslatorPlugin.this);
@@ -147,20 +160,131 @@ public class TranslatorPlugin extends Mod{
     private void buildUi(){
         ImageButton button = new ImageButton(Icon.settings, Styles.flati);
         button.setSize(Scl.scl(40f), Scl.scl(40f));
-        button.clicked(() -> showSettingsDialog());
-        button.update(() -> button.setPosition(Scl.scl(12f), Vars.ui.hudGroup.getHeight() - button.getHeight() - Scl.scl(12f)));
+        button.addListener(new ButtonDragListener(button));
+
+        final boolean[] positioned = {false};
+        button.update(() -> {
+            if(button.parent == null){
+                return;
+            }
+            button.toFront();
+
+            if(!positioned[0]){
+                if(button.parent.getWidth() <= 0f || button.parent.getHeight() <= 0f){
+                    return;
+                }
+                float defaultX = Scl.scl(12f);
+                float defaultY = button.parent.getHeight() - button.getHeight() - Scl.scl(12f);
+                float savedX = Core.settings.getFloat(BUTTON_X_KEY, Float.NaN);
+                float savedY = Core.settings.getFloat(BUTTON_Y_KEY, Float.NaN);
+                setButtonPosition(button, Float.isNaN(savedX) ? defaultX : savedX, Float.isNaN(savedY) ? defaultY : savedY);
+                positioned[0] = true;
+            }else{
+                // Keep the button on screen after the window is resized.
+                setButtonPosition(button, button.x, button.y);
+            }
+        });
+
         Vars.ui.hudGroup.addChild(button);
         Log.info("[Translator] Settings button added to HUD.");
     }
 
-    private void showSettingsDialog(){
-        Dialog menu = new Dialog("[gold]Translation Settings[]");
-        menu.closeOnBack(menu::hide);
-        Table content = new Table();
+    private class ButtonDragListener extends InputListener{
+        final ImageButton button;
+        final Vec2 start = new Vec2();
+        final Vec2 current = new Vec2();
+        float startButtonX;
+        float startButtonY;
+        boolean dragged;
+        int activePointer = -1;
 
-        float w = Math.min(800f, Math.max(320f, Core.graphics.getWidth() / Scl.scl() - 48f));
-        float h = Math.min(800f, Math.max(320f, Core.graphics.getHeight() / Scl.scl() - 160f));
-        float pickerH = Math.min(360f, Math.max(120f, (h - 490f) / 3f));
+        ButtonDragListener(ImageButton button){
+            this.button = button;
+        }
+
+        @Override
+        public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode key){
+            if(activePointer != -1){
+                return false;
+            }
+            if(pointer == 0 && key != KeyCode.mouseLeft && key != KeyCode.unknown){
+                return false;
+            }
+            activePointer = pointer;
+            dragged = false;
+            start.set(event.stageX, event.stageY);
+            if(button.parent != null){
+                button.parent.stageToLocalCoordinates(start);
+            }
+            startButtonX = button.x;
+            startButtonY = button.y;
+            return true;
+        }
+
+        @Override
+        public void touchDragged(InputEvent event, float x, float y, int pointer){
+            if(pointer != activePointer){
+                return;
+            }
+            current.set(event.stageX, event.stageY);
+            if(button.parent != null){
+                button.parent.stageToLocalCoordinates(current);
+            }
+            float dx = current.x - start.x;
+            float dy = current.y - start.y;
+            float threshold = Scl.scl(5f);
+            if(!dragged && dx * dx + dy * dy < threshold * threshold){
+                return;
+            }
+            dragged = true;
+            setButtonPosition(button, startButtonX + dx, startButtonY + dy);
+        }
+
+        @Override
+        public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode key){
+            if(pointer != activePointer){
+                return;
+            }
+            activePointer = -1;
+            if(dragged){
+                Core.settings.put(BUTTON_X_KEY, button.x);
+                Core.settings.put(BUTTON_Y_KEY, button.y);
+            }else if(x >= 0f && y >= 0f && x <= button.getWidth() && y <= button.getHeight()){
+                showSettingsDialog();
+            }
+        }
+    }
+
+    private static void setButtonPosition(ImageButton button, float x, float y){
+        if(button.parent == null){
+            return;
+        }
+        float maxX = Math.max(0f, button.parent.getWidth() - button.getWidth());
+        float maxY = Math.max(0f, button.parent.getHeight() - button.getHeight());
+        button.setPosition(Math.max(0f, Math.min(maxX, x)), Math.max(0f, Math.min(maxY, y)));
+    }
+
+    private void showSettingsDialog(){
+        if(settingsDialog != null && settingsDialog.isShown()){
+            settingsDialog.toFront();
+            return;
+        }
+
+        Dialog menu = new Dialog("[gold]Translation Settings[]");
+        settingsDialog = menu;
+        menu.closeOnBack(menu::hide);
+
+        // Work in unscaled units: Cell sizes/padding are multiplied by Scl automatically.
+        float screenW = Core.graphics.getWidth() / Scl.scl();
+        float screenH = Core.graphics.getHeight() / Scl.scl();
+        float w = Math.min(700f, Math.max(200f, screenW - 28f));
+        float h = Math.min(680f, Math.max(180f, screenH - 158f));
+        float innerW = Math.max(120f, w - 40f);
+        float fieldW = Math.min(innerW, 460f);
+
+        Table content = new Table();
+        content.top().left();
+        content.margin(6f, 4f, 6f, 4f);
 
         CheckBox enable = new CheckBox("Translation enabled");
         enable.setChecked(config.enabled);
@@ -169,17 +293,32 @@ public class TranslatorPlugin extends Mod{
             saveConfig();
             showInfoToast("[green]Chat translation is now " + (config.enabled ? "enabled" : "disabled") + ".");
         });
-        content.add(enable).colspan(2).left().padBottom(10);
+        content.add(enable).left().padBottom(2f);
         content.row();
 
-        content.add("[orange]Translation provider:[]").colspan(2).left().padTop(12);
-        content.row();
-        String[][] providers = {{"google", "Google (free, no key)"}, {"mymemory", "MyMemory (free, no key)"}, {"deepl", "DeepL (own key)"}, {"libre", "LibreTranslate (own/self-host)"}};
-        Table providerRow = new Table();
+        addHeading(content, "Translation provider", innerW, 10f);
+
+        String currentProvider = config.provider == null ? "google" : config.provider;
+        Label providerDesc = new Label(providerDescription(currentProvider), Styles.defaultLabel);
+        providerDesc.setWrap(true);
+        providerDesc.setAlignment(Align.left);
+
+        String[][] providers = {
+            {"google", "Google"},
+            {"mymemory", "MyMemory"},
+            {"deepl", "DeepL"},
+            {"libre", "LibreTranslate"}
+        };
+        Table providerGrid = new Table();
+        providerGrid.left().top();
         Seq<TextButton> providerButtons = new Seq<>();
+        int providerCols = innerW >= 360f ? 2 : 1;
+        float providerGap = 6f;
+        float providerBtnW = (innerW - providerCols * providerGap) / providerCols;
+
         for(String[] p : providers){
             TextButton btn = new TextButton(p[1], Styles.flatTogglet);
-            btn.setChecked(p[0].equals(config.provider));
+            btn.setChecked(p[0].equals(currentProvider));
             btn.clicked(() -> {
                 for(TextButton b : providerButtons){
                     b.setChecked(false);
@@ -187,33 +326,63 @@ public class TranslatorPlugin extends Mod{
                 btn.setChecked(true);
                 config.provider = p[0];
                 saveConfig();
+                providerDesc.setText(providerDescription(p[0]));
                 showInfoToast("[cyan]Translation provider: " + p[1] + ".");
             });
             providerButtons.add(btn);
-            providerRow.add(btn).size(Scl.scl(200f), Scl.scl(46f)).pad(4);
+            providerGrid.add(btn).size(providerBtnW, 44f).pad(providerGap / 2f);
+            if(providerButtons.size % providerCols == 0){
+                providerGrid.row();
+            }
         }
-        content.add(providerRow).colspan(2).left();
+        content.add(providerGrid).width(innerW).left();
+        content.row();
+        content.add(providerDesc).width(innerW).left().wrap().padTop(4f);
         content.row();
 
-        content.add("API key (DeepL; required for public LibreTranslate):").left().padTop(12);
+        content.add("[lightgray]API key (DeepL, or public LibreTranslate)[]").width(innerW).left().wrap().padTop(10f);
+        content.row();
         TextField keyField = new TextField(config.apiKey);
+        keyField.setMessageText("Paste your API key");
         keyField.changed(() -> {
             config.apiKey = keyField.getText().trim();
             saveConfig();
         });
-        content.add(keyField).width(Scl.scl(320f)).left().padTop(12).padLeft(8);
+        content.add(keyField).width(fieldW).height(42f).left().padTop(3f);
         content.row();
 
-        content.add("LibreTranslate URL (empty = public instance):").left().padTop(12);
+        content.add("[lightgray]LibreTranslate URL (leave empty for public instance)[]").width(innerW).left().wrap().padTop(8f);
+        content.row();
         TextField urlField = new TextField(config.apiUrl);
+        urlField.setMessageText("https://libretranslate.example.com/translate");
         urlField.changed(() -> {
             config.apiUrl = urlField.getText().trim();
             saveConfig();
         });
-        content.add(urlField).width(Scl.scl(320f)).left().padTop(12).padLeft(8);
+        content.add(urlField).width(fieldW).height(42f).left().padTop(3f);
         content.row();
 
-        langPicker(content, "Language my messages are translated to:", TARGET_CODES, config.target, pickerH, code -> {
+        addHeading(content, "Languages", innerW, 14f);
+
+        CheckBox localDetect = new CheckBox("Detect languages locally (offline)");
+        localDetect.setChecked(config.localDetection);
+        localDetect.changed(() -> {
+            config.localDetection = localDetect.isChecked();
+            if(config.localDetection){
+                LanguageDetector.warmUpAsync();
+            }
+            saveConfig();
+            showInfoToast(config.localDetection
+                ? "[green]Language detection now runs locally when confident."
+                : "[cyan]Language detection is handled by the translation provider.");
+        });
+        content.add(localDetect).left().padTop(2f).padBottom(2f);
+        content.row();
+
+        final int[] expandedPicker = {-1};
+        final Seq<Runnable> collapsePickers = new Seq<>();
+
+        langPicker(content, "Language my messages are translated to:", TARGET_CODES, config.target, innerW, 0, expandedPicker, collapsePickers, code -> {
             config.target = code;
             saveConfig();
             showInfoToast(code.equals("off")
@@ -221,13 +390,13 @@ public class TranslatorPlugin extends Mod{
                 : "[green]Your messages will be translated to " + langName(code) + ".");
         });
 
-        langPicker(content, "Language I write in:", SOURCE_CODES, config.source, pickerH, code -> {
+        langPicker(content, "Language I write in:", SOURCE_CODES, config.source, innerW, 1, expandedPicker, collapsePickers, code -> {
             config.source = code;
             showInfoToast("[green]Your writing language is now " + langName(code) + ".");
             saveConfig();
         });
 
-        langPicker(content, "Language incoming messages are translated to:", TARGET_CODES, config.othersTarget, pickerH, code -> {
+        langPicker(content, "Language incoming messages are translated to:", TARGET_CODES, config.othersTarget, innerW, 2, expandedPicker, collapsePickers, code -> {
             config.othersTarget = code;
             showInfoToast(code.equals("off")
                 ? "[scarlet]Incoming messages will not be translated; they will appear in their original language."
@@ -235,7 +404,11 @@ public class TranslatorPlugin extends Mod{
             saveConfig();
         });
 
-        content.add("Min. message length to translate:").left().padTop(12);
+        addHeading(content, "Behavior", innerW, 14f);
+
+        Table minRow = new Table();
+        minRow.left();
+        minRow.add("Min. message length to translate:").growX().left().wrap();
         TextField minField = new TextField(String.valueOf(config.minLength));
         minField.setFilter(TextField.TextFieldFilter.digitsOnly);
         minField.changed(() -> {
@@ -254,7 +427,8 @@ public class TranslatorPlugin extends Mod{
             config.minLength = value;
             saveConfig();
         });
-        content.add(minField).width(Scl.scl(100f)).left().padTop(12).padLeft(8);
+        minRow.add(minField).width(78f).height(40f).right().padLeft(8f);
+        content.add(minRow).width(innerW).left().padTop(2f);
         content.row();
 
         CheckBox labels = new CheckBox("Show language tags (TR\u2192EN)");
@@ -263,7 +437,7 @@ public class TranslatorPlugin extends Mod{
             config.showDetectedLang = labels.isChecked();
             saveConfig();
         });
-        content.add(labels).colspan(2).left().padTop(12);
+        content.add(labels).left().padTop(8f);
         content.row();
 
         CheckBox serverSide = new CheckBox("Server already translates (mod stays passive)");
@@ -275,32 +449,106 @@ public class TranslatorPlugin extends Mod{
                 ? "[cyan]Passive mode: the server handles all translation; your messages are sent as written."
                 : "[cyan]Active mode: the mod translates your messages and incoming ones.");
         });
-        content.add(serverSide).colspan(2).left().padTop(12);
+        content.add(serverSide).left().padTop(8f);
         content.row();
 
-        content.add("[orange]Tip: 'Auto' language detection can rarely be wrong; selecting your language manually improves accuracy.")
-            .colspan(2).wrap().width(Math.min(400f, w - 8f)).left().padTop(12);
+        content.add("[orange]Tip:[] [lightgray]With local detection on, Auto detects offline when confident; short messages fall back to the provider. Selecting your language manually is most accurate.[]")
+            .width(innerW).left().wrap().padTop(10f);
         content.row();
 
         ScrollPane outer = new ScrollPane(content, Styles.defaultPane);
-        outer.setScrollingDisabled(false, false);
-        menu.cont.add(outer).width(w).height(h).pad(4);
+        outer.setScrollingDisabled(true, false);
+        outer.setFadeScrollBars(false);
+        menu.cont.add(outer).width(w).height(h).pad(6f);
 
-        menu.buttons.defaults().size(Scl.scl(280f), Scl.scl(60f)).pad(8);
+        float closeW = Math.min(220f, Math.max(100f, w - 40f));
+        menu.buttons.defaults().size(closeW, 56f).pad(8f);
         menu.buttons.button("[scarlet]Close[]", Icon.cancel, menu::hide);
         menu.show();
     }
 
-    private void langPicker(Table parent, String title, Seq<String> codes, String current, float pickerH, Cons<String> onSelect){
-        parent.add(title).colspan(2).left().padTop(12);
+    private static void addHeading(Table parent, String title, float innerW, float padTop){
+        parent.add("[orange]" + title + "[]").width(innerW).left().padTop(padTop).padBottom(2f);
+        parent.row();
+    }
+
+    private static String providerDescription(String id){
+        switch(id == null ? "google" : id){
+            case "mymemory":
+                return "[lightgray]MyMemory - free, no API key required. Good fallback when Google is rate-limited.";
+            case "deepl":
+                return "[lightgray]DeepL - requires your own API key (free keys end in :fx).";
+            case "libre":
+                return "[lightgray]LibreTranslate - public instance needs an API key; self-hosted only needs a URL.";
+            default:
+                return "[lightgray]Google - free, no API key required. Default provider.";
+        }
+    }
+
+    private void langPicker(Table parent, String title, Seq<String> codes, String current, float innerW, int index,
+                            int[] expandedPicker, Seq<Runnable> collapsePickers, Cons<String> onSelect){
+        parent.add(title).width(innerW).left().padTop(12f);
         parent.row();
 
-        float pw = Math.min(420f, Math.max(260f, Core.graphics.getWidth() / Scl.scl() - 96f));
-        int cols = pw >= 400f ? 3 : 2;
-        float btnW = (pw - 4f * cols - 4f) / cols;
-        float btnH = Scl.scl(46f);
+        final String[] selected = {current};
+        Table options = new Table();
+        options.left().top();
 
-        Table grid = new Table();
+        TextButton selector = new TextButton(selectorLabel(selected[0]), Styles.flatTogglet);
+        selector.setChecked(false);
+
+        Runnable collapse = () -> {
+            selector.setChecked(false);
+            if(options.getChildren().size > 0){
+                options.clearChildren();
+                options.invalidateHierarchy();
+            }
+            if(expandedPicker[0] == index){
+                expandedPicker[0] = -1;
+            }
+        };
+        collapsePickers.add(collapse);
+
+        selector.clicked(() -> {
+            boolean reopening = expandedPicker[0] != index;
+            for(int i = 0; i < collapsePickers.size; i++){
+                collapsePickers.get(i).run();
+            }
+            if(reopening){
+                expandedPicker[0] = index;
+                selector.setChecked(true);
+                // Options live inside the same outer scroll pane, so there is never a nested scroll area.
+                buildLangOptions(options, codes, selected[0], innerW, code -> {
+                    selected[0] = code;
+                    selector.setText(selectorLabel(code));
+                    collapse.run();
+                    parent.invalidateHierarchy();
+                    onSelect.get(code);
+                });
+            }
+            options.invalidateHierarchy();
+            parent.invalidateHierarchy();
+        });
+
+        parent.add(selector).width(innerW).height(44f).left().padTop(4f);
+        parent.row();
+        parent.add(options).width(innerW).left();
+        parent.row();
+    }
+
+    private static String selectorLabel(String code){
+        return "[lightgray]Selected:[] " + labelFor(code);
+    }
+
+    private void buildLangOptions(Table options, Seq<String> codes, String current, float innerW, Cons<String> onPick){
+        options.clearChildren();
+        options.left().top();
+
+        float gridPad = 3f;
+        int cols = innerW >= 360f ? 3 : 2;
+        float btnW = (innerW / cols) - gridPad * 2f;
+        float btnH = 40f;
+
         Seq<TextButton> all = new Seq<>();
         for(int i = 0; i < codes.size; i++){
             String code = codes.get(i);
@@ -311,19 +559,14 @@ public class TranslatorPlugin extends Mod{
                     b.setChecked(false);
                 }
                 btn.setChecked(true);
-                onSelect.get(code);
+                onPick.get(code);
             });
             all.add(btn);
-            grid.add(btn).size(btnW, btnH).pad(4);
+            options.add(btn).size(btnW, btnH).pad(gridPad);
             if((i + 1) % cols == 0){
-                grid.row();
+                options.row();
             }
         }
-
-        ScrollPane pane = new ScrollPane(grid, Styles.defaultPane);
-        pane.setScrollingDisabled(true, false);
-        parent.add(pane).colspan(2).width(pw).height(pickerH).padTop(4);
-        parent.row();
     }
 
     private static String labelFor(String code){
@@ -362,6 +605,7 @@ public class TranslatorPlugin extends Mod{
             "  \"minLength\": " + config.minLength + ",\n" +
             "  \"showDetectedLang\": " + config.showDetectedLang + ",\n" +
             "  \"serverTranslates\": " + config.serverTranslates + ",\n" +
+            "  \"localDetection\": " + config.localDetection + ",\n" +
             "  \"provider\": \"" + (config.provider == null ? "google" : config.provider) + "\",\n" +
             "  \"apiKey\": \"" + escapeJson(config.apiKey) + "\",\n" +
             "  \"apiUrl\": \"" + escapeJson(config.apiUrl) + "\"\n" +
@@ -401,6 +645,7 @@ public class TranslatorPlugin extends Mod{
                 config.minLength = value.getInt("minLength", value.getInt("minMessageLength", config.minLength));
                 config.showDetectedLang = value.getBoolean("showDetectedLang", config.showDetectedLang);
                 config.serverTranslates = value.getBoolean("serverTranslates", config.serverTranslates);
+                config.localDetection = value.getBoolean("localDetection", config.localDetection);
                 config.provider = value.getString("provider", "google");
                 config.apiKey = value.getString("apiKey", "");
                 config.apiUrl = value.getString("apiUrl", "");
@@ -416,6 +661,7 @@ public class TranslatorPlugin extends Mod{
                 "  \"minLength\": 3,\n" +
                 "  \"showDetectedLang\": true,\n" +
                 "  \"serverTranslates\": false,\n" +
+                "  \"localDetection\": true,\n" +
                 "  \"provider\": \"google\",\n" +
                 "  \"apiKey\": \"\",\n" +
                 "  \"apiUrl\": \"\"\n" +

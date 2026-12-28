@@ -102,9 +102,11 @@ public class ClientTranslateHandler{
                 TranslateResult r = translate(raw, target, mod.config.source);
                 if(r == null){
                     translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
-                }else if(!r.translation.isEmpty() && !r.detectedLang.equalsIgnoreCase(target)){
+                }else{
                     translatorDownUntil = 0;
-                    packet.message = build(raw, r.translation, r.detectedLang, target, mod.config.showDetectedLang);
+                    if(!r.translation.isEmpty() && !r.detectedLang.equalsIgnoreCase(target)){
+                        packet.message = build(raw, r.translation, r.detectedLang, target, mod.config.showDetectedLang);
+                    }
                 }
             }
             sendRaw(packet, reliable);
@@ -314,6 +316,20 @@ public class ClientTranslateHandler{
     //------------------------------------------------------------------------
 
     private TranslateResult translate(String text, String target, String source){
+        String resolvedSource = source == null ? "auto" : source;
+        if(mod.config.localDetection && resolvedSource.equalsIgnoreCase("auto")){
+            LanguageDetector.Detection detection = LanguageDetector.detect(text);
+            if(detection != null && detection.reliable){
+                if(detection.lang.equalsIgnoreCase(target)){
+                    // Detected locally as already being in the target language: no request needed.
+                    return new TranslateResult("", detection.lang);
+                }
+                // Tell the provider the source language so it does not have to detect it again.
+                resolvedSource = detection.lang;
+            }
+        }else if(resolvedSource.equalsIgnoreCase(target)){
+            return new TranslateResult("", resolvedSource);
+        }
         long now = System.currentTimeMillis();
         for(TranslatorProvider tp : mod.providersInOrder()){
             Long down = providerDownUntil.get(tp.name());
@@ -321,7 +337,7 @@ public class ClientTranslateHandler{
                 continue;
             }
             try{
-                TranslateResult r = tp.translate(text, source, target);
+                TranslateResult r = tp.translate(text, resolvedSource, target);
                 if(r != null){
                     providerDownUntil.remove(tp.name());
                     return r;
