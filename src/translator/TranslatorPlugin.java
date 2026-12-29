@@ -312,6 +312,14 @@ public class TranslatorPlugin extends Mod{
         content.add(enable).left().padBottom(2f);
         content.row();
 
+        if(isMindustryToolLoaded()){
+            Label toolWarning = new Label("[orange]Warning:[] [lightgray]Mindustry Tool is installed and enabled. MindTranslator may conflict with it (chat translation, PlayerConnect or connections). If you have problems, disable Mindustry Tool or MindTranslator.[]");
+            toolWarning.setWrap(true);
+            toolWarning.setAlignment(Align.left);
+            content.add(toolWarning).width(innerW).left().padTop(6f).padBottom(2f);
+            content.row();
+        }
+
         addHeading(content, "Translation provider", innerW, 10f);
 
         String currentProvider = config.provider == null ? "google" : config.provider;
@@ -481,6 +489,18 @@ public class TranslatorPlugin extends Mod{
         menu.buttons.defaults().size(closeW, 56f).pad(8f);
         menu.buttons.button("[scarlet]Close[]", Icon.cancel, menu::hide);
         menu.show();
+    }
+
+    private static boolean isMindustryToolLoaded(){
+        if(Vars.mods == null){
+            return false;
+        }
+        for(Mods.LoadedMod mod : Vars.mods.list()){
+            if(mod.enabled() && mod.meta != null && "mindustry-tool".equalsIgnoreCase(mod.meta.name)){
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void addHeading(Table parent, String title, float innerW, float padTop){

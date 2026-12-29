@@ -1,6 +1,6 @@
 # MindTranslator
 
-**Version 2.5** · requires **Mindustry build 160+** (built against v160.8)
+**Version 2.5.1** · requires **Mindustry build 160+** (built against v160.8)
 
 A chat translation mod for Mindustry that translates every chat message in place, showing the
 **original text followed by the translation in parentheses**:
@@ -210,6 +210,20 @@ fields added in 2.4.)
 
 ## Changelog
 
+### 2.5.1
+- **Host / LAN chat translation** — when you host a game yourself, your own chat messages
+  are translated to your target language and other players' messages are translated to the
+  "others" language before being displayed, instead of only working on remote servers.
+- **Fixed: PlayerConnect / Mindustry Tool connection issues** — the `Net` proxy now
+  re-synchronizes the active provider whenever Mindustry Tool swaps it for its PlayerConnect
+  relay, so connecting, spawning and chat interception keep working alongside PlayerConnect.
+- **Fixed: incoming chat before the world loads** — chat packets received before the client
+  has finished loading are queued as in vanilla instead of being dropped.
+- **Mindustry Tool warning** — the settings menu now shows a small warning when Mindustry
+  Tool is installed and enabled, noting that the two mods can conflict.
+- **Reduced log noise** — per-message diagnostic logs moved to debug level; errors and
+  warnings are still logged.
+
 ### 2.5
 - **New logo button** — the on-screen settings button now shows the white MindTranslator logo
   (with the same black background and hover-gray style as the old gear), bundled as `icon.png`
@@ -340,7 +354,7 @@ To get a jar that works on **every platform** (PC + Android):
 
 1. Bump `version` in `mod.json` and add the release notes to the changelog above.
 2. Build the all-platform jar with `./gradlew deploy` (or download the CI artifact).
-3. Create a GitHub release with tag `2.5` and attach the generated `MindTranslator.jar`.
+3. Create a GitHub release with tag `2.5.1` and attach the generated `MindTranslator.jar`.
 
 ## Dependencies
 
