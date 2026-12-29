@@ -1,6 +1,6 @@
 # MindTranslator
 
-**Version 2.4** · requires **Mindustry build 160+** (built against v160.8)
+**Version 2.5** · requires **Mindustry build 160+** (built against v160.8)
 
 A chat translation mod for Mindustry that translates every chat message in place, showing the
 **original text followed by the translation in parentheses**:
@@ -9,7 +9,7 @@ A chat translation mod for Mindustry that translates every chat message in place
 yemek yiyeceğim (i will eat food)
 ```
 
-Everything is configurable **in-game** through a draggable gear button — no file editing required.
+Everything is configurable **in-game** through a draggable logo button — no file editing required.
 
 ## Features
 
@@ -64,7 +64,7 @@ If you are upgrading from an older version, close the game and replace the old j
 
 ## Usage
 
-Open the settings panel with the **gear button** on the screen. Drag the button to move it anywhere;
+Open the settings panel with the **logo button** on the screen. Drag the button to move it anywhere;
 its position is remembered and clamped to the screen after resizes.
 
 ### Settings
@@ -210,6 +210,22 @@ fields added in 2.4.)
 
 ## Changelog
 
+### 2.5
+- **New logo button** — the on-screen settings button now shows the white MindTranslator logo
+  (with the same black background and hover-gray style as the old gear), bundled as `icon.png`
+  inside the mod jar; falls back to the gear icon if the texture is unavailable.
+- **Draggable settings button** — drag the button anywhere on screen; its position is remembered
+  and clamped to the screen boundaries after resizes.
+- **Local language detection** — `Auto` source text is detected offline on your device
+  (26 languages) before contacting a translation provider, so messages already in the target
+  language skip translation entirely. Controlled by the **Detect languages locally** setting
+  (`localDetection`).
+- **Settings dialog polish** — language pickers expand/collapse inline inside the single scroll
+  pane, removing the nested-scrolling issue on desktop and mobile.
+- **Fixed: failure cooldown not cleared** — a successful result where translation is not
+  needed (for example, text already in the target language) now properly clears the failure
+  cooldown instead of leaving translation paused.
+
 ### 2.4
 - **Mindustry 160 support** — built against v160.8 and requires game build 160+.
 - **Fixed: chat was not translated when Mindustry Tool was installed** — Tool's
@@ -324,7 +340,7 @@ To get a jar that works on **every platform** (PC + Android):
 
 1. Bump `version` in `mod.json` and add the release notes to the changelog above.
 2. Build the all-platform jar with `./gradlew deploy` (or download the CI artifact).
-3. Create a GitHub release with tag `2.4` and attach the generated `MindTranslator.jar`.
+3. Create a GitHub release with tag `2.5` and attach the generated `MindTranslator.jar`.
 
 ## Dependencies
 

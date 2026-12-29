@@ -4,10 +4,13 @@ import arc.Core;
 import arc.Events;
 import arc.files.Fi;
 import arc.func.Cons;
+import arc.graphics.Texture;
+import arc.graphics.g2d.TextureRegion;
 import arc.input.KeyCode;
 import arc.math.geom.Vec2;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
+import arc.scene.style.TextureRegionDrawable;
 import arc.scene.ui.CheckBox;
 import arc.scene.ui.Dialog;
 import arc.scene.ui.ImageButton;
@@ -27,6 +30,7 @@ import mindustry.Vars;
 import mindustry.game.EventType.ClientLoadEvent;
 import mindustry.gen.Icon;
 import mindustry.mod.Mod;
+import mindustry.mod.Mods;
 import mindustry.ui.Styles;
 
 /**
@@ -158,7 +162,7 @@ public class TranslatorPlugin extends Mod{
     }
 
     private void buildUi(){
-        ImageButton button = new ImageButton(Icon.settings, Styles.flati);
+        ImageButton button = createSettingsButton();
         button.setSize(Scl.scl(40f), Scl.scl(40f));
         button.addListener(new ButtonDragListener(button));
 
@@ -187,6 +191,18 @@ public class TranslatorPlugin extends Mod{
 
         Vars.ui.hudGroup.addChild(button);
         Log.info("[Translator] Settings button added to HUD.");
+    }
+
+    /** White MindTranslator logo on the same black/hover-gray style as the old settings gear. */
+    private static ImageButton createSettingsButton(){
+        Mods.LoadedMod mod = Vars.mods.getMod(TranslatorPlugin.class);
+        Texture icon = mod == null ? null : mod.iconTexture;
+        if(icon != null){
+            ImageButton button = new ImageButton(new TextureRegionDrawable(new TextureRegion(icon)), Styles.flati);
+            button.resizeImage(Scl.scl(40f));
+            return button;
+        }
+        return new ImageButton(Icon.settings, Styles.flati);
     }
 
     private class ButtonDragListener extends InputListener{

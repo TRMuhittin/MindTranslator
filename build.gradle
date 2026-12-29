@@ -62,6 +62,9 @@ jar{
     from(projectDir){
         include "mod.json"
     }
+    from("src/assets"){
+        include "icon.png"
+    }
 }
 
 tasks.register('deploy', Jar){
