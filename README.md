@@ -1,6 +1,6 @@
 # MindTranslator
 
-**Version 2.5.3** · requires **Mindustry build 160+** (built against v160.8)
+**Version 2.5.4** · requires **Mindustry build 160+** (built against v160.8)
 
 A chat translation mod for Mindustry that translates every chat message in place, showing the
 **original text followed by the translation in parentheses**:
@@ -209,6 +209,15 @@ and kept in sync, so Tool features that inspect the network stack by reflection
 fields added in 2.4.)
 
 ## Changelog
+
+### 2.5.4
+- **Fixed: re-translated incoming chat kept the old plain-text payload** — the displayed chat was
+  updated, but the packet's unformatted text still carried the host's previous translation, so the
+  console `[Chat]` log, overhead player text and chat-event listeners showed stale text. The
+  unformatted payload now matches the new translation. Any old translation tail left after the
+  replaced original region is also removed.
+- **Fixed: changing a setting no longer crashes the game when `config.json` is not writable** —
+  the mod logs the error and shows a toast instead.
 
 ### 2.5.3
 - **Fixed: Android startup crash introduced in 2.5.2** — 2.5.2 replaced `Core.input` globally,

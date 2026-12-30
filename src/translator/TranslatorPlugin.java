@@ -646,7 +646,17 @@ public class TranslatorPlugin extends Mod{
             "  \"apiKey\": \"" + escapeJson(config.apiKey) + "\",\n" +
             "  \"apiUrl\": \"" + escapeJson(config.apiUrl) + "\"\n" +
             "}";
-        file.writeString(json, false);
+        try{
+            file.writeString(json, false);
+        }catch(Throwable e){
+            Log.err("[Translator] Could not save config.json.", e);
+            try{
+                if(Vars.ui != null){
+                    Vars.ui.showInfoToast("[scarlet]Could not save settings: config.json is not writable.", 4f);
+                }
+            }catch(Throwable ignored){
+            }
+        }
     }
 
     private static String escapeJson(String value){

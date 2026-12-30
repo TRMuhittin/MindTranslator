@@ -49,6 +49,8 @@ public class ClientTranslateHandler{
     private static final Pattern TRANSLATED_SUFFIX = Pattern.compile("^(.*?)(\\[gray\\]\\s*\\(.*?\\)\\[\\])$");
     /** "original (translation)" tail without any styling codes. */
     private static final Pattern PAREN_TAIL = Pattern.compile("^(.*?) \\([^()]*\\)$");
+    /** Existing translation suffix still attached to the displayed message after the original region. */
+    private static final Pattern TRANSLATION_TAIL = Pattern.compile("^(?:\\[#[0-9A-Fa-f]{6}\\]\\[gray\\]|\\[gray\\])\\s*\\([^\\n]*?\\)\\[\\]");
     /** Tag prefix of an already-translated chat message. */
     private static final Pattern TAGGED = Pattern.compile("^(\\[[^\\]]*\\])?[A-Za-z]{2,4}\\[\\]\u2192\\[[A-Za-z]{2,4}\\[\\]");
 
@@ -567,7 +569,7 @@ public class ClientTranslateHandler{
             String display = replaceRegion(packet.message, packet.unformatted, replacement);
             SendMessageCallPacket2 out = new SendMessageCallPacket2();
             out.message = display;
-            out.unformatted = packet.unformatted;
+            out.unformatted = replacement;
             out.playersender = packet.playersender;
             deliver(out);
         }
@@ -590,7 +592,13 @@ public class ClientTranslateHandler{
             Log.warn("[Translator] Could not locate message text in the formatted message; showing it as-is (the server may have reformatted it): " + message);
             return message;
         }
-        return message.substring(0, idx) + replacement + message.substring(idx + region.length());
+        int end = idx + region.length();
+        String tail = message.substring(end);
+        Matcher tailMatcher = TRANSLATION_TAIL.matcher(tail);
+        if(tailMatcher.find()){
+            tail = tail.substring(tailMatcher.end());
+        }
+        return message.substring(0, idx) + replacement + tail;
     }
 
     //------------------------------------------------------------------------
