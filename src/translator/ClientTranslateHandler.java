@@ -2,6 +2,8 @@ package translator;
 
 import arc.Core;
 import arc.Events;
+import arc.Input;
+import arc.func.Cons;
 import arc.scene.ui.TextField;
 import arc.util.Log;
 import arc.util.io.ByteBufferOutput;
@@ -76,8 +78,62 @@ public class ClientTranslateHandler{
         TranslatingNet proxy = new TranslatingNet(original);
         handler = new ClientTranslateHandler(mod, proxy);
         Vars.net = proxy;
+        if(Core.input != null && !(Core.input instanceof TranslatingInput)){
+            Core.input = new TranslatingInput(Core.input, handler);
+        }
         Events.run(EventType.Trigger.update, handler::updateHostChatInput);
         Log.info("[Translator] Client chat interception installed.");
+    }
+
+    /**
+     * Wraps the chat text-input dialog used by the mobile chat fragment when this player is the
+     * host. On mobile, chat is submitted through a native text-input dialog instead of the
+     * chatfield/keyboard path handled by {@link #updateHostChatInput()}, so without this the
+     * host's own messages bypass translation.
+     */
+    void interceptTextInput(Input.TextInput input){
+        if(!Vars.mobile || input.accepted == null || Vars.net == null || !Vars.net.server()
+            || Vars.ui == null || Vars.ui.chatfrag == null || !Vars.ui.chatfrag.shown()
+            || (Vars.ui.consolefrag != null && Vars.ui.consolefrag.shown())){
+            return;
+        }
+        if(input.maxLength > 0 && input.maxLength != 150){
+            return;
+        }
+        final Cons<String> original = input.accepted;
+        input.accepted = text -> {
+            if(!tryMobileHostChat(text)){
+                original.get(text);
+            }
+        };
+    }
+
+    private boolean tryMobileHostChat(String text){
+        if(Vars.net == null || !Vars.net.server() || Vars.ui == null || Vars.ui.chatfrag == null){
+            return false;
+        }
+        if(!mod.config.enabled || mod.config.serverTranslates){
+            return false;
+        }
+        String message = text == null ? "" : text.trim();
+        String raw = TranslatorPlugin.clean(message);
+        String target = mod.config.target;
+        String source = mod.config.source == null ? "auto" : mod.config.source;
+        if(raw.isEmpty() || target == null || target.equalsIgnoreCase("off") || raw.startsWith("/")
+            || raw.length() < mod.config.minLength || alreadyTagged(message)
+            || source.equalsIgnoreCase(target) || translatorDown()){
+            return false;
+        }
+        try{
+            Vars.ui.chatfrag.hide();
+            if(Core.input != null){
+                Core.input.setOnscreenKeyboardVisible(false);
+            }
+        }catch(Throwable ignored){
+        }
+        Log.debug("[Translator] Host send translating: " + raw + " -> " + target);
+        enqueue(new HostSendTask(message, raw));
+        return true;
     }
 
     static void onSend(SendChatMessageCallPacket packet, boolean reliable){

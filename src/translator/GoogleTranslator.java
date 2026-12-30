@@ -106,7 +106,7 @@ public class GoogleTranslator implements TranslatorProvider{
             }
             TranslateResult result = parse(sb.toString());
             if(result == null){
-                Log.err("[Translator] Google returned no translatable content (body: " + trim(sb.toString()) + ")");
+                Log.debug("[Translator] Google returned no translatable content (body: " + trim(sb.toString()) + ")");
             }
             return result;
         }finally{
@@ -123,53 +123,63 @@ public class GoogleTranslator implements TranslatorProvider{
     private TranslateResult parse(String json){
         try{
             JsonValue root = new JsonReader().parse(json);
+            if(root == null){
+                return null;
+            }
             StringBuilder translation = new StringBuilder();
             String detected = "";
-            boolean got = false;
             JsonValue first = root.child;
             if(first == null){
                 return null;
             }
-            if(first.isArray()){
-                JsonValue inner = first.child;
-                if(inner != null && inner.isArray()){
-                    //gtx: first is a list of [translated, original, ...] segments
-                    for(JsonValue seg = first.child; seg != null; seg = seg.next){
-                        JsonValue t = seg.child;
-                        if(t != null){
-                            translation.append(t.asString());
-                            got = true;
-                        }
+            if(first.isArray() && first.child != null && first.child.isArray()){
+                //gtx: first is a list of [translated, original, ...] segments
+                for(JsonValue seg = first.child; seg != null; seg = seg.next){
+                    if(seg.isArray() && seg.child != null && seg.child.isString()){
+                        translation.append(seg.child.asString());
                     }
-                    JsonValue d = root.child.next != null && root.child.next.next != null ? root.child.next.next : null;
-                    if(d != null && d.isString()){
-                        detected = d.asString();
+                }
+                JsonValue after = first.next;
+                if(after != null && after.next != null && after.next.isString()){
+                    detected = after.next.asString();
+                }
+            }else if(first.isArray()){
+                //dict-chrome-ex: one or more arrays holding [translated, detected?] pairs
+                for(JsonValue group = root.child; group != null; group = group.next){
+                    if(!group.isArray()){
+                        continue;
                     }
-                }else{
-                    //dict-chrome-ex pairs: [["text", "detected"], ...]
-                    for(JsonValue seg = first.child; seg != null; seg = seg.next.next){
-                        if(seg.isString()){
-                            translation.append(seg.asString());
-                            got = true;
-                            if(detected.isEmpty() && seg.next != null && seg.next.isString()){
-                                detected = seg.next.asString();
+                    JsonValue v = group.child;
+                    while(v != null){
+                        if(v.isString()){
+                            translation.append(v.asString());
+                            JsonValue next = v.next;
+                            if(next != null && next.isString()){
+                                if(detected.isEmpty()){
+                                    detected = next.asString();
+                                }
+                                v = next.next;
+                            }else{
+                                v = null;
                             }
+                        }else{
+                            v = v.next;
                         }
                     }
                 }
-            }else{
+            }else if(first.isString()){
                 //dict-chrome-ex flat: ["text", ...]
                 for(JsonValue v = root.child; v != null; v = v.next){
                     if(v.isString()){
                         translation.append(v.asString());
-                        got = true;
                     }
                 }
             }
-            if(!got){
+            String translated = translation.toString();
+            if(translated.trim().isEmpty()){
                 return null;
             }
-            return new TranslateResult(translation.toString(), detected);
+            return new TranslateResult(translated, detected);
         }catch(Exception e){
             Log.err("[Translator] Could not parse translation response.", e);
             return null;

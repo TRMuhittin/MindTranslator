@@ -1,6 +1,6 @@
 # MindTranslator
 
-**Version 2.5.1** · requires **Mindustry build 160+** (built against v160.8)
+**Version 2.5.2** · requires **Mindustry build 160+** (built against v160.8)
 
 A chat translation mod for Mindustry that translates every chat message in place, showing the
 **original text followed by the translation in parentheses**:
@@ -209,6 +209,15 @@ and kept in sync, so Tool features that inspect the network stack by reflection
 fields added in 2.4.)
 
 ## Changelog
+
+### 2.5.2
+- **Fixed: host messages not translating on mobile** — hosts on Android/iOS submit chat through
+  the native text-input dialog instead of the desktop chat field, so their own messages bypassed
+  translation and could overwrite other players' translations. The chat input is now intercepted
+  there too.
+- **Fixed: empty or malformed Google responses** — a blank translation response no longer causes
+  an error or gets treated as a successful translation; it now falls back to the next provider
+  and retry flow correctly.
 
 ### 2.5.1
 - **Host / LAN chat translation** — when you host a game yourself, your own chat messages
