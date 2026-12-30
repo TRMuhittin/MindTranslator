@@ -1,6 +1,6 @@
 # MindTranslator
 
-**Version 2.5.2** · requires **Mindustry build 160+** (built against v160.8)
+**Version 2.5.3** · requires **Mindustry build 160+** (built against v160.8)
 
 A chat translation mod for Mindustry that translates every chat message in place, showing the
 **original text followed by the translation in parentheses**:
@@ -209,6 +209,12 @@ and kept in sync, so Tool features that inspect the network stack by reflection
 fields added in 2.4.)
 
 ## Changelog
+
+### 2.5.3
+- **Fixed: Android startup crash introduced in 2.5.2** — 2.5.2 replaced `Core.input` globally,
+  which conflicts with the Android renderer's `AndroidInput` cast and crashed on launch. Mobile
+  host chat is now hooked through a `ChatFragment` subclass instead, leaving `Core.input`
+  untouched.
 
 ### 2.5.2
 - **Fixed: host messages not translating on mobile** — hosts on Android/iOS submit chat through

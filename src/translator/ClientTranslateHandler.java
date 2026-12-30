@@ -2,8 +2,7 @@ package translator;
 
 import arc.Core;
 import arc.Events;
-import arc.Input;
-import arc.func.Cons;
+import arc.scene.Group;
 import arc.scene.ui.TextField;
 import arc.util.Log;
 import arc.util.io.ByteBufferOutput;
@@ -78,37 +77,40 @@ public class ClientTranslateHandler{
         TranslatingNet proxy = new TranslatingNet(original);
         handler = new ClientTranslateHandler(mod, proxy);
         Vars.net = proxy;
-        if(Core.input != null && !(Core.input instanceof TranslatingInput)){
-            Core.input = new TranslatingInput(Core.input, handler);
-        }
+        installMobileChatHook(handler);
         Events.run(EventType.Trigger.update, handler::updateHostChatInput);
         Log.info("[Translator] Client chat interception installed.");
     }
 
     /**
-     * Wraps the chat text-input dialog used by the mobile chat fragment when this player is the
-     * host. On mobile, chat is submitted through a native text-input dialog instead of the
-     * chatfield/keyboard path handled by {@link #updateHostChatInput()}, so without this the
-     * host's own messages bypass translation.
+     * Replaces the chat fragment with a subclass that wraps the native text-input dialog used by
+     * mobile chat when hosting. Core.input is deliberately left untouched because Android's
+     * renderer casts it to its concrete AndroidInput class every frame.
      */
-    void interceptTextInput(Input.TextInput input){
-        if(!Vars.mobile || input.accepted == null || Vars.net == null || !Vars.net.server()
-            || Vars.ui == null || Vars.ui.chatfrag == null || !Vars.ui.chatfrag.shown()
-            || (Vars.ui.consolefrag != null && Vars.ui.consolefrag.shown())){
+    private static void installMobileChatHook(ClientTranslateHandler handler){
+        if(!Vars.mobile || Vars.ui == null || Vars.ui.chatfrag == null
+            || Vars.ui.chatfrag instanceof TranslatingChatFragment){
             return;
         }
-        if(input.maxLength > 0 && input.maxLength != 150){
-            return;
-        }
-        final Cons<String> original = input.accepted;
-        input.accepted = text -> {
-            if(!tryMobileHostChat(text)){
-                original.get(text);
+        ChatFragment old = Vars.ui.chatfrag;
+        TranslatingChatFragment replacement = new TranslatingChatFragment(handler);
+        Group parent = old.parent;
+        if(parent != null){
+            int index = parent.getChildren().indexOf(old, true);
+            old.remove();
+            if(index >= 0 && index <= parent.getChildren().size){
+                parent.addChildAt(index, replacement);
+            }else{
+                parent.addChild(replacement);
             }
-        };
+        }else{
+            replacement.build(Vars.ui.hudGroup);
+        }
+        Vars.ui.chatfrag = replacement;
+        Log.info("[Translator] Mobile chat input hook installed.");
     }
 
-    private boolean tryMobileHostChat(String text){
+    boolean tryMobileHostChat(String text){
         if(Vars.net == null || !Vars.net.server() || Vars.ui == null || Vars.ui.chatfrag == null){
             return false;
         }
