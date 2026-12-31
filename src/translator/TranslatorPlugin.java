@@ -307,6 +307,7 @@ public class TranslatorPlugin extends Mod{
         enable.changed(() -> {
             config.enabled = enable.isChecked();
             saveConfig();
+            Log.info("[Translator] Chat translation is now " + (config.enabled ? "enabled" : "disabled") + ".");
             showInfoToast("[green]Chat translation is now " + (config.enabled ? "enabled" : "disabled") + ".");
         });
         content.add(enable).left().padBottom(2f);
@@ -453,15 +454,6 @@ public class TranslatorPlugin extends Mod{
         });
         minRow.add(minField).width(78f).height(40f).right().padLeft(8f);
         content.add(minRow).width(innerW).left().padTop(2f);
-        content.row();
-
-        CheckBox labels = new CheckBox("Show language tags (TR\u2192EN)");
-        labels.setChecked(config.showDetectedLang);
-        labels.changed(() -> {
-            config.showDetectedLang = labels.isChecked();
-            saveConfig();
-        });
-        content.add(labels).left().padTop(8f);
         content.row();
 
         CheckBox serverSide = new CheckBox("Server already translates (mod stays passive)");
@@ -639,7 +631,6 @@ public class TranslatorPlugin extends Mod{
             "  \"source\": \"" + config.source + "\",\n" +
             "  \"othersTarget\": \"" + config.othersTarget + "\",\n" +
             "  \"minLength\": " + config.minLength + ",\n" +
-            "  \"showDetectedLang\": " + config.showDetectedLang + ",\n" +
             "  \"serverTranslates\": " + config.serverTranslates + ",\n" +
             "  \"localDetection\": " + config.localDetection + ",\n" +
             "  \"provider\": \"" + (config.provider == null ? "google" : config.provider) + "\",\n" +
@@ -689,7 +680,6 @@ public class TranslatorPlugin extends Mod{
                 config.source = value.getString("source", value.getString("writeLang", config.source));
                 config.othersTarget = value.getString("othersTarget", value.getString("othersTargetLang", config.othersTarget));
                 config.minLength = value.getInt("minLength", value.getInt("minMessageLength", config.minLength));
-                config.showDetectedLang = value.getBoolean("showDetectedLang", config.showDetectedLang);
                 config.serverTranslates = value.getBoolean("serverTranslates", config.serverTranslates);
                 config.localDetection = value.getBoolean("localDetection", config.localDetection);
                 config.provider = value.getString("provider", "google");
@@ -705,7 +695,6 @@ public class TranslatorPlugin extends Mod{
                 "  \"source\": \"auto\",\n" +
                 "  \"othersTarget\": \"off\",\n" +
                 "  \"minLength\": 3,\n" +
-                "  \"showDetectedLang\": true,\n" +
                 "  \"serverTranslates\": false,\n" +
                 "  \"localDetection\": true,\n" +
                 "  \"provider\": \"google\",\n" +

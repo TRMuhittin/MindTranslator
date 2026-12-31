@@ -49,8 +49,8 @@ public class ClientTranslateHandler{
     private static final Pattern TRANSLATED_SUFFIX = Pattern.compile("^(.*?)(\\[gray\\]\\s*\\(.*?\\)\\[\\])$");
     /** "original (translation)" tail without any styling codes. */
     private static final Pattern PAREN_TAIL = Pattern.compile("^(.*?) \\([^()]*\\)$");
-    /** Existing translation suffix still attached to the displayed message after the original region. */
-    private static final Pattern TRANSLATION_TAIL = Pattern.compile("^(?:\\[#[0-9A-Fa-f]{6}\\]\\[gray\\]|\\[gray\\])\\s*\\([^\\n]*?\\)\\[\\]");
+    /** Existing translation suffix (and optional suffix marker) still attached to the displayed message after the original region. */
+    private static final Pattern TRANSLATION_TAIL = Pattern.compile("^(?:\\[#[0-9A-Fa-f]{6}\\]\\[gray\\]|\\[gray\\])\\s*\\([^\\n]*?\\)\\[\\](?:\\s*\\[#?[0-9A-Fa-f]{6}\\]\\.\\[#?[0-9A-Fa-f]{8}\\]\\.)?");
     /** Tag prefix of an already-translated chat message. */
     private static final Pattern TAGGED = Pattern.compile("^(\\[[^\\]]*\\])?[A-Za-z]{2,4}\\[\\]\u2192\\[[A-Za-z]{2,4}\\[\\]");
 
@@ -141,10 +141,25 @@ public class ClientTranslateHandler{
     }
 
     static void onSend(SendChatMessageCallPacket packet, boolean reliable){
+        if(handler == null){
+            return;
+        }
+        if(!handler.mod.config.enabled || handler.mod.config.serverTranslates){
+            handler.sendRaw(packet, reliable);
+            return;
+        }
         handler.enqueue(handler.new SendTask(packet, reliable));
     }
 
     static void onReceive(SendMessageCallPacket2 packet){
+        if(handler == null){
+            deliverRaw(packet);
+            return;
+        }
+        if(!handler.mod.config.enabled || handler.mod.config.serverTranslates){
+            handler.deliver(packet);
+            return;
+        }
         handler.onMessage(packet);
     }
 
@@ -199,15 +214,18 @@ public class ClientTranslateHandler{
             String target = mod.config.target;
             if(mod.config.enabled && !target.equalsIgnoreCase("off")
                 && !raw.isEmpty() && !raw.startsWith("/") && raw.length() >= mod.config.minLength
+                && hasTranslatableContent(raw)
                 && !alreadyTagged(packet.message) && !mod.config.source.equalsIgnoreCase(target)
                 && !translatorDown()){
                 TranslateResult r = translate(raw, target, mod.config.source);
                 if(r == null){
-                    translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
-                }else{
+                    if(mod.config.enabled && !mod.config.serverTranslates){
+                        translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
+                    }
+                }else if(mod.config.enabled && !mod.config.serverTranslates){
                     translatorDownUntil = 0;
                     if(!r.translation.isEmpty() && !r.detectedLang.equalsIgnoreCase(target)){
-                        packet.message = build(raw, r.translation, r.detectedLang, target, mod.config.showDetectedLang);
+                        packet.message = build(raw, r.translation, target);
                     }
                 }
             }
@@ -264,8 +282,8 @@ public class ClientTranslateHandler{
         String target = mod.config.target;
         String source = mod.config.source == null ? "auto" : mod.config.source;
         if(raw.isEmpty() || target == null || target.equalsIgnoreCase("off") || raw.startsWith("/")
-            || raw.length() < mod.config.minLength || alreadyTagged(message)
-            || source.equalsIgnoreCase(target) || translatorDown()){
+            || raw.length() < mod.config.minLength || !hasTranslatableContent(raw)
+            || alreadyTagged(message) || source.equalsIgnoreCase(target) || translatorDown()){
             return;
         }
         chatfield.setText("");
@@ -296,15 +314,21 @@ public class ClientTranslateHandler{
             }
             TranslateResult r = translate(raw, target, mod.config.source);
             if(r == null){
-                translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
-                Log.err("[Translator] Host send-translate failed for: " + raw);
+                if(mod.config.enabled && !mod.config.serverTranslates){
+                    translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
+                    Log.err("[Translator] Host send-translate failed for: " + raw);
+                }
+                sendHost(original);
+                return;
+            }
+            if(!mod.config.enabled || mod.config.serverTranslates){
                 sendHost(original);
                 return;
             }
             translatorDownUntil = 0;
             String out = original;
             if(!r.translation.isEmpty() && !r.detectedLang.equalsIgnoreCase(target)){
-                out = build(raw, r.translation, r.detectedLang, target, mod.config.showDetectedLang);
+                out = build(raw, r.translation, target);
             }
             Log.debug("[Translator] Host send message: " + out);
             sendHost(out);
@@ -354,7 +378,7 @@ public class ClientTranslateHandler{
      * A {@code null} result means the message should be shown unchanged.
      */
     private PreparedIncoming prepareIncoming(String rawText, boolean own){
-        if(rawText == null || mod.config.serverTranslates){
+        if(rawText == null || !mod.config.enabled || mod.config.serverTranslates){
             return null;
         }
         String othersTarget = mod.config.othersTarget;
@@ -396,14 +420,14 @@ public class ClientTranslateHandler{
         String raw = TranslatorPlugin.clean(text);
         int min = mod.config.minLength;
         String reason = null;
-        if(!mod.config.enabled){
-            reason = "disabled";
-        }else if(raw.isEmpty()){
+        if(raw.isEmpty()){
             reason = "empty";
         }else if(raw.startsWith("/")){
             reason = "command";
         }else if(raw.length() < min){
             reason = "tooShort";
+        }else if(!hasTranslatableContent(raw)){
+            reason = "noText";
         }
         if(reason != null){
             Log.debug("[Translator] Receive skip (" + reason + "): " + raw);
@@ -474,16 +498,23 @@ public class ClientTranslateHandler{
             }
             TranslateResult r = translate(prepared.text, target, "auto");
             if(r == null){
-                translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
-                Log.err("[Translator] Host receive-translate failed for: " + prepared.text);
+                if(mod.config.enabled && !mod.config.serverTranslates){
+                    translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
+                    Log.err("[Translator] Host receive-translate failed for: " + prepared.text);
+                }
                 deliverLater(null);
                 return;
             }
+            if(!mod.config.enabled || mod.config.serverTranslates){
+                deliverLater(null);
+                return;
+            }
+            translatorDownUntil = 0;
             String replacement;
             if(r.translation.isEmpty() || r.detectedLang.equalsIgnoreCase(target)){
-                replacement = tag(r.detectedLang, target, mod.config.showDetectedLang) + prepared.text;
+                replacement = prepared.text;
             }else{
-                replacement = build(prepared.text, r.translation, r.detectedLang, target, mod.config.showDetectedLang);
+                replacement = build(prepared.text, r.translation, target);
             }
             deliverLater(replacement);
         }
@@ -555,16 +586,23 @@ public class ClientTranslateHandler{
             }
             TranslateResult r = translate(text, target, own ? mod.config.source : "auto");
             if(r == null){
-                translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
-                Log.err("[Translator] Receive-translate failed for: " + text);
+                if(mod.config.enabled && !mod.config.serverTranslates){
+                    translatorDownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
+                    Log.err("[Translator] Receive-translate failed for: " + text);
+                }
                 deliver(packet);
                 return;
             }
+            if(!mod.config.enabled || mod.config.serverTranslates){
+                deliver(packet);
+                return;
+            }
+            translatorDownUntil = 0;
             String replacement;
             if(r.translation.isEmpty() || r.detectedLang.equalsIgnoreCase(target)){
-                replacement = tag(r.detectedLang, target, mod.config.showDetectedLang) + text;
+                replacement = text;
             }else{
-                replacement = build(text, r.translation, r.detectedLang, target, mod.config.showDetectedLang);
+                replacement = build(text, r.translation, target);
             }
             String display = replaceRegion(packet.message, packet.unformatted, replacement);
             SendMessageCallPacket2 out = new SendMessageCallPacket2();
@@ -726,15 +764,23 @@ public class ClientTranslateHandler{
         return PAREN_TAIL.matcher(cleaned).matches();
     }
 
-    /** "[XX[]\u2192[YY[] original [#XXYYZZ][gray] (translation)[]" */
-    private static String build(String original, String translation, String detected, String target, boolean showTag){
-        return tag(detected, target, showTag) + original + TranslationMarker.wrap(original, translation, TranslatorPlugin.langIndex(target));
+    /** False for messages with no letters or digits (punctuation, symbols, emoji only). */
+    private static boolean hasTranslatableContent(String text){
+        if(text == null){
+            return false;
+        }
+        for(int i = 0; i < text.length(); ){
+            int cp = text.codePointAt(i);
+            if(Character.isLetterOrDigit(cp)){
+                return true;
+            }
+            i += Character.charCount(cp);
+        }
+        return false;
     }
 
-    private static String tag(String detected, String target, boolean showTag){
-        if(!showTag){
-            return "";
-        }
-        return "[cyan]" + detected.toUpperCase() + "[]\u2192[" + target.toUpperCase() + "[] ";
+    /** "original[gray] (translation)[] [#XYYZZZ].[#WWWWWWWW]." */
+    private static String build(String original, String translation, String target){
+        return original + TranslationMarker.wrap(original, translation, TranslatorPlugin.langIndex(target));
     }
 }

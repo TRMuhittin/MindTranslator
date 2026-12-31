@@ -9,7 +9,6 @@ public class TranslatorConfig{
     public volatile String source = "auto";
     public volatile String othersTarget = "off";
     public volatile int minLength = 3;
-    public volatile boolean showDetectedLang = true;
     public volatile boolean serverTranslates = false;
     public volatile boolean localDetection = true;
     public volatile String provider = "google";

@@ -1,6 +1,6 @@
 # MindTranslator
 
-**Version 2.5.4** · requires **Mindustry build 160+** (built against v160.8)
+**Version 2.6.0** · requires **Mindustry build 160+** (built against v160.8)
 
 A chat translation mod for Mindustry that translates every chat message in place, showing the
 **original text followed by the translation in parentheses**:
@@ -26,8 +26,8 @@ Everything is configurable **in-game** through a draggable logo button — no fi
      the provider detect it.
   3. **Language incoming messages are translated to** — the language every incoming message from
      other players is translated into; `Off` shows everything as written.
-- **No double translation** — messages that already carry a `TR→EN` style
-  translation tag or the mod's invisible translation marker (see
+- **No double translation** — messages that already carry the mod's suffix
+  translation marker or a legacy `TR→EN` style language tag (see
   [Translation protocol](#translation-protocol)) are never translated a second
   time. Already-translated-looking text from other tools is left untouched
   instead of being re-translated (no more doubled `(translation) (translation)`).
@@ -77,7 +77,6 @@ its position is remembered and clamped to the screen after resizes.
 | **Language incoming messages are translated to** | The language other players' messages are translated into for you. `Off` shows them as written. | `Off` |
 | **Detect languages locally (offline)** | Detect the source language on your device when `Auto` is used. When off, the translation provider detects the language instead. | `true` |
 | **Min. message length to translate** | Messages shorter than this are not translated. | `3` |
-| **Show language tags (TR→EN)** | Show a colored language tag in front of translated messages. | `true` |
 | **Server already translates (mod stays passive)** | The server handles all translation (e.g. foo-client servers): your messages are sent as written and incoming messages are shown untouched. | `false` |
 | **Translation provider** | Which backend translates your chat: Google (free, no key), MyMemory (free, no key), DeepL (requires your own free/pro API key) or LibreTranslate (key required on the public instance; keyless when self-hosted). | `Google (free, no key)` |
 | **DeepL / LibreTranslate API key** | Required for DeepL and for the public LibreTranslate instance (portal.libretranslate.com). Stored in `config.json` in plain text. | *(empty)* |
@@ -87,7 +86,10 @@ its position is remembered and clamped to the screen after resizes.
 translated to Russian — set **Language my messages are translated to = English**,
 **Language I write in = Turkish**, **Language incoming messages are translated to = Russian**.
 
-All changes take effect immediately and are saved to `config.json`.
+All changes take effect immediately and are saved to `config.json`. Turning **Translation
+enabled** off immediately stops translating both your own and incoming messages, including
+cancelling translation results that are still in flight. Already-translated text sent by other
+players, the server or another mod is still shown as sent while MindTranslator is off.
 
 ### Translation providers
 
@@ -112,7 +114,6 @@ editing is optional. It stores a single local profile — there are no server se
   "source": "auto",
   "othersTarget": "off",
   "minLength": 3,
-  "showDetectedLang": true,
   "serverTranslates": false,
   "localDetection": true,
   "provider": "google",
@@ -128,7 +129,6 @@ editing is optional. It stores a single local profile — there are no server se
 | `source` | Language you write in (`auto` = detect) | `auto` |
 | `othersTarget` | Language incoming messages are translated to (`off` = none) | `off` |
 | `minLength` | Minimum message length to translate | `3` |
-| `showDetectedLang` | Show language tags (`TR→EN`) | `true` |
 | `serverTranslates` | Passive mode — the server handles all translation | `false` |
 | `localDetection` | Detect `Auto` source language locally/offline (falls back to provider when uncertain) | `true` |
 | `provider` | Translation backend: `google`, `mymemory`, `deepl` or `libre` | `google` |
@@ -136,56 +136,34 @@ editing is optional. It stores a single local profile — there are no server se
 | `apiUrl` | Custom LibreTranslate `/translate` URL | *(empty)* |
 
 Old server-style fields (`targetLang`, `writeLang`, `othersTargetLang`, `minMessageLength`)
-are still read for compatibility and mapped onto the new keys.
+are still read for compatibility and mapped onto the new keys. The old `showDetectedLang`
+field is ignored (language tag prefixes were removed in 2.6.0).
 
 Supported language codes: `tr, en, ru, de, fr, es, it, pt, nl, pl, uk, el, ar, zh, ja, ko, hi,
 sv, cs, fi, no, id, th, ro, bg, vi`.
 
 ## Translation protocol
 
-This mod marks every translation it produces with an invisible marker so other
-translation mods (and future versions of this one) can tell that a message was
-already translated, in which language, and by which mod:
+Every translation produced by this mod carries a marker at the very end of the message so
+other translation mods (and future versions of this one) can tell that a message was
+already translated, in which language, and by which provider:
 
 ```
-original [#XXYYZZ][gray] (translation)[]
+original[gray] (translation)[] [#XYYZZZ].[#WWWWWWWW].
 ```
 
-The marker is a Mindustry color code whose 6 hex digits encode three bytes:
+Example: `merhaba[gray] (hello)[] [#001007].[#1A2B3C4D].`
 
-| Byte | Meaning |
-|---|---|
-| `XX` | Mod id of the translator (see registry below) |
-| `YY` | Index of the language the text was translated into (table below) |
-| `ZZ` | 8-bit FNV-1a checksum of the cleaned original text, i.e. the
-        `TranslatorPlugin.clean` output of the original encoded as UTF-8 |
+Both hex blocks start with `#`, so Mindustry parses them as color markup tags — `[#XYYZZZ]`
+(6 hex digits, RGB) and `[#WWWWWWWW]` (8 hex digits, RGBA) — and hides them in chat;
+color-stripping (for example in `[Chat]` logs) removes them as well. Readers still accept
+markers without `#` when parsing older output. Both dots are mandatory, and the marker is
+always at the end of the message.
 
-The marker byte is applied and immediately overridden by `[gray]`, so it is
-invisible in-game. There is **no space** between the original text and the
-marker, and the checksum covers the original exactly as it appears in the
-message (an optional `TR→EN` style tag prefix in front is ignored). Readers
-verify the checksum and language index before trusting the marker; on failure
-the legacy `[gray] (…)[ ]` handling is used.
-
-**Reader rules:**
-
-- Marker's language equals the reader's desired target → show the message as-is
-  (no re-translation); the marker stays so further hops also skip it.
-- Marker's language differs → the gray translation is discarded and only the
-  original text is re-translated into the reader's language, re-marked.
-- No marker → legacy path (`TR→EN` tags, `[gray] (…)[]` suffix).
-
-The checksum is a sanity check, not security — a knowledgeable attacker can
-forge markers. Mod ids are assigned by coordination between the participating
-mods:
-
-| `XX` | Mod |
-|---|---|
-| `01` | MindTranslator |
-
-Language indices are frozen to the order above (same list, starting at `00` for
-`tr`); reordering them breaks every other protocol participant, so never move
-entries — only append.
+**For other translator mod authors:** see
+[`ForOtherTranslators.md`](ForOtherTranslators.md) for the full specification — field layout,
+provider registry, frozen language index table, reader/writer rules, the exact `clean()`
+algorithm, legacy 2.5.x compatibility and test vectors.
 
 ## Compatibility with Mindustry Tool
 
@@ -209,6 +187,26 @@ and kept in sync, so Tool features that inspect the network stack by reflection
 fields added in 2.4.)
 
 ## Changelog
+
+### 2.6.0
+- **New translation marker protocol** — translated messages now end with a verifiable
+  suffix marker instead of an invisible middle tag:
+  `original[gray] (translation)[] [#XYYZZZ].[#WWWWWWWW].`
+  The leading `#` makes both blocks valid Mindustry color tags so the codes stay hidden in
+  chat and are stripped from logs. `X` is the provider id (`0` for MindTranslator), `YY` the
+  target language index, `ZZZ` the original text length in hex (the offset where `[gray]`
+  starts) and `WWWWWWWW` a CRC32 checksum of the cleaned original text. Both dots are
+  mandatory and the marker is always at the end of the message.
+- **Removed the `TR→EN` language tag prefix** — translated messages no longer get a colored
+  language tag in front, and the **Show language tags** setting is gone. The target language
+  is carried inside the marker instead.
+- **Legacy messages still readable** — 2.5.x messages using the old `[#XXYYZZ]` middle marker
+  or `[gray] (…)[]` suffix are still recognized, but new messages only use the suffix format.
+- **Instant off switch** — disabling translation now bypasses all queueing and marker parsing and
+  discards in-flight translation results, so messages cannot appear translated after the master
+  switch is turned off. Toggling the switch is also logged.
+- **Skips non-text messages** — messages containing only punctuation, symbols or emoji (e.g. `,..`)
+  are not sent to the translation provider, so they no longer produce unnecessary requests/logs.
 
 ### 2.5.4
 - **Fixed: re-translated incoming chat kept the old plain-text payload** — the displayed chat was
@@ -378,7 +376,7 @@ To get a jar that works on **every platform** (PC + Android):
 
 1. Bump `version` in `mod.json` and add the release notes to the changelog above.
 2. Build the all-platform jar with `./gradlew deploy` (or download the CI artifact).
-3. Create a GitHub release with tag `2.5.1` and attach the generated `MindTranslator.jar`.
+3. Create a GitHub release with tag `2.6.0` and attach the generated `MindTranslator.jar`.
 
 ## Dependencies
 
